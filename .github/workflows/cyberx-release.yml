@@ -24,6 +24,11 @@ on:
         required: true
         default: false
         type: boolean
+      publish_release:
+        description: Publish the validated package as a GitHub release
+        required: true
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -159,7 +164,7 @@ jobs:
             dist/MagnusBilling8-CyberX-current.json
 
   release:
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.publish_release == true)
     needs: build
     runs-on: ubuntu-22.04
     permissions:
