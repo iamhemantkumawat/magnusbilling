@@ -1,0 +1,190 @@
+name: CyberX release
+
+on:
+  pull_request:
+  push:
+    tags:
+      - 'cyberx-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Optional version, for example 2026.12.12-rc1
+        required: false
+        type: string
+      release_type:
+        description: Publish as a prerelease for VPS testing or as the stable latest release
+        required: true
+        default: prerelease
+        type: choice
+        options:
+          - prerelease
+          - stable
+      allow_outdated_upstream:
+        description: Allow a release even when official source is not an ancestor (emergency only)
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.identity.outputs.version }}
+      tag: ${{ steps.identity.outputs.tag }}
+      prerelease: ${{ steps.identity.outputs.prerelease }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Prepare release identity
+        id: identity
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          INPUT_RELEASE_TYPE: ${{ github.event.inputs.release_type }}
+        run: |
+          set -euo pipefail
+          short_sha=${GITHUB_SHA:0:12}
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            version="pr-${{ github.event.pull_request.number }}-$short_sha"
+            tag="unreleased"
+            prerelease=true
+          elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            tag="$GITHUB_REF_NAME"
+            version="${tag#cyberx-v}"
+            if [[ "$tag" == *-rc* || "$tag" == *-beta* || "$tag" == *-alpha* ]]; then
+              prerelease=true
+            else
+              prerelease=false
+            fi
+          else
+            version="${INPUT_VERSION:-$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}}"
+            [[ "$version" =~ ^[A-Za-z0-9._-]+$ ]] || {
+              echo "Invalid release version: $version" >&2
+              exit 1
+            }
+            tag="cyberx-v$version"
+            [[ "${INPUT_RELEASE_TYPE:-prerelease}" == "stable" ]] && prerelease=false || prerelease=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+
+      - name: Require current official source for releases
+        if: github.event_name != 'pull_request'
+        env:
+          ALLOW_OUTDATED: ${{ github.event.inputs.allow_outdated_upstream }}
+        run: |
+          set -euo pipefail
+          git remote add official https://github.com/magnussolution/magnusbilling.git
+          git fetch --no-tags official source:refs/remotes/official/source
+          if ! git merge-base --is-ancestor official/source HEAD; then
+            if [[ "${ALLOW_OUTDATED:-false}" != "true" ]]; then
+              echo "The fork has not incorporated the latest official source branch." >&2
+              echo "Merge official/source into the fork, test it, and run the release again." >&2
+              exit 1
+            fi
+            echo "WARNING: releasing without the latest official source."
+          fi
+
+      - name: Validate updater scripts
+        run: |
+          bash -n protected/commands/cyberx-update.sh
+          bash -n protected/commands/update2.sh
+          bash -n tools/release/build-cyberx-release.sh
+          bash -n tools/release/test-cyberx-updater.sh
+          tools/release/test-cyberx-updater.sh
+
+      - name: Set up Java 8 for Sencha Cmd
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+
+      - name: Install pinned Sencha Cmd
+        env:
+          SENCHA_URL: https://cdn.sencha.com/cmd/6.2.2.36/no-jre/SenchaCmd-6.2.2.36-linux-amd64.sh.zip
+          SENCHA_SHA256: 4884bd60660b8a501487735df40148cbb5deb204ecda62b268206f9b0aef691e
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/SenchaCmd.zip"
+          installer="$RUNNER_TEMP/SenchaCmd-6.2.2.36-linux-amd64.sh"
+          install_dir="$RUNNER_TEMP/Sencha/Cmd/6.2.2.36"
+          curl --fail --location --retry 3 --output "$archive" "$SENCHA_URL"
+          printf '%s  %s\n' "$SENCHA_SHA256" "$archive" | sha256sum --check --strict
+          unzip -q "$archive" -d "$RUNNER_TEMP"
+          chmod 0755 "$installer"
+          "$installer" -q -dir "$install_dir"
+          echo "$install_dir" >> "$GITHUB_PATH"
+          "$install_dir/sencha" which
+
+      - name: Compile production themes
+        run: sencha app build production
+
+      - name: Build release package
+        env:
+          CYBERX_RELEASE_VERSION: ${{ steps.identity.outputs.version }}
+          CYBERX_RELEASE_TAG: ${{ steps.identity.outputs.tag }}
+          CYBERX_RELEASE_COMMIT: ${{ github.sha }}
+        run: tools/release/build-cyberx-release.sh
+
+      - name: Verify release archive
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum --check MagnusBilling8-CyberX-current.tar.gz.sha256
+          tar -tzf MagnusBilling8-CyberX-current.tar.gz >/dev/null
+
+      - name: Upload validated package
+        uses: actions/upload-artifact@v4
+        with:
+          name: cyberx-magnusbilling-${{ steps.identity.outputs.version }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            dist/MagnusBilling8-CyberX-current.tar.gz
+            dist/MagnusBilling8-CyberX-current.tar.gz.sha256
+            dist/MagnusBilling8-CyberX-current.json
+
+  release:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download validated package
+        uses: actions/download-artifact@v4
+        with:
+          name: cyberx-magnusbilling-${{ needs.build.outputs.version }}
+          path: dist
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          set -euo pipefail
+          assets=(
+            dist/MagnusBilling8-CyberX-current.tar.gz
+            dist/MagnusBilling8-CyberX-current.tar.gz.sha256
+            dist/MagnusBilling8-CyberX-current.json
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            exit 0
+          fi
+          flags=(--title "CyberX MagnusBilling $VERSION" --generate-notes)
+          if [[ "$PRERELEASE" == "true" ]]; then
+            flags+=(--prerelease)
+          else
+            flags+=(--latest)
+          fi
+          gh release create "$TAG" "${assets[@]}" "${flags[@]}" --target "$GITHUB_SHA"
