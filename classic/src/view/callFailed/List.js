@@ -56,7 +56,7 @@ Ext.define('MBilling.view.callFailed.List', {
             header: t('CallerID'),
             dataIndex: 'callerid',
             flex: 3,
-            hidden: true,
+            hidden: false,
             hideable: true
         }, {
             header: t('Number'),
@@ -114,6 +114,12 @@ Ext.define('MBilling.view.callFailed.List', {
             header: t('SIP code'),
             dataIndex: 'hangupcause',
             flex: 3
+        }, {
+            header: t('Campaign'),
+            dataIndex: 'idCampaignname',
+            flex: 3,
+            hidden: true,
+            hideable: true
         }, {
             header: t('Uniqueid'),
             dataIndex: 'uniqueid',

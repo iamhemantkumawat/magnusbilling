@@ -29,6 +29,7 @@
             'idTrunk'  => 'trunkcode',
             'idPrefix' => 'destination',
             'idServer' => 'name',
+            'idCampaign' => 'name',
         ];
 
         public $fieldsInvisibleClient = [
@@ -67,6 +68,11 @@
             ],
             'id_server' => [
                 'table'       => 'pkg_servers',
+                'pk'          => 'id',
+                'fieldReport' => 'name',
+            ],
+            'id_campaign' => [
+                'table'       => 'pkg_campaign',
                 'pk'          => 'id',
                 'fieldReport' => 'name',
             ],

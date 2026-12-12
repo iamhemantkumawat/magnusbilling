@@ -530,6 +530,7 @@ DROP TABLE IF EXISTS `pkg_campaign_report`;
 CREATE TABLE `pkg_campaign_report` (
   `id` int NOT NULL AUTO_INCREMENT,
   `id_campaign` int NOT NULL,
+  `id_campaign_run` bigint DEFAULT NULL,
   `id_phonenumber` int NOT NULL,
   `id_user` int NOT NULL,
   `id_trunk` int NOT NULL,
@@ -538,6 +539,7 @@ CREATE TABLE `pkg_campaign_report` (
   PRIMARY KEY (`id`),
   KEY `unix_timestamp` (`unix_timestamp`),
   KEY `fk_pkg_campaign_report_pkg_campaign` (`id_campaign`),
+  KEY `idx_campaign_run` (`id_campaign_run`),
   KEY `fk_pkg_campaign_report_pkg_phonenumber` (`id_phonenumber`),
   KEY `fk_pkg_campaign_report_pkg_user` (`id_user`),
   KEY `fk_pkg_campaign_report_pkg_trunk` (`id_trunk`),
@@ -555,6 +557,44 @@ CREATE TABLE `pkg_campaign_report` (
 LOCK TABLES `pkg_campaign_report` WRITE;
 /*!40000 ALTER TABLE `pkg_campaign_report` DISABLE KEYS */;
 /*!40000 ALTER TABLE `pkg_campaign_report` ENABLE KEYS */;
+UNLOCK TABLES;
+
+-- Table structure for table `pkg_campaign_run`
+--
+
+DROP TABLE IF EXISTS `pkg_campaign_run`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `pkg_campaign_run` (
+  `id` bigint NOT NULL AUTO_INCREMENT,
+  `id_campaign` int NOT NULL,
+  `id_user` int NOT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'queued',
+  `started_at` datetime DEFAULT NULL,
+  `paused_at` datetime DEFAULT NULL,
+  `stopped_at` datetime DEFAULT NULL,
+  `completed_at` datetime DEFAULT NULL,
+  `total_numbers` int NOT NULL DEFAULT '0',
+  `queued_count` int NOT NULL DEFAULT '0',
+  `active_count` int NOT NULL DEFAULT '0',
+  `answered_count` int NOT NULL DEFAULT '0',
+  `failed_count` int NOT NULL DEFAULT '0',
+  `retry_count` int NOT NULL DEFAULT '0',
+  `last_error` varchar(255) NOT NULL DEFAULT '',
+  PRIMARY KEY (`id`),
+  KEY `idx_campaign_run_campaign` (`id_campaign`),
+  KEY `idx_campaign_run_user` (`id_user`),
+  KEY `idx_campaign_run_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Dumping data for table `pkg_campaign_run`
+--
+
+LOCK TABLES `pkg_campaign_run` WRITE;
+/*!40000 ALTER TABLE `pkg_campaign_run` DISABLE KEYS */;
+/*!40000 ALTER TABLE `pkg_campaign_run` ENABLE KEYS */;
 UNLOCK TABLES;
 
 --
@@ -597,6 +637,7 @@ CREATE TABLE `pkg_cdr` (
   `id_server` int DEFAULT NULL,
   `id_prefix` int DEFAULT NULL,
   `id_campaign` int DEFAULT NULL,
+  `id_campaign_run` bigint DEFAULT NULL,
   `callerid` varchar(40) NOT NULL DEFAULT '',
   `uniqueid` varchar(30) NOT NULL,
   `starttime` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -617,6 +658,7 @@ CREATE TABLE `pkg_cdr` (
   KEY `src` (`src`),
   KEY `callerid` (`callerid`),
   KEY `starttime` (`starttime`)
+  ,KEY `idx_campaign_run` (`id_campaign_run`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -708,6 +750,8 @@ CREATE TABLE `pkg_cdr_failed` (
   `id_trunk` int DEFAULT NULL,
   `id_prefix` int DEFAULT NULL,
   `id_server` int DEFAULT NULL,
+  `id_campaign` int DEFAULT NULL,
+  `id_campaign_run` bigint DEFAULT NULL,
   `sessionid` varchar(40) DEFAULT NULL,
   `uniqueid` varchar(30) NOT NULL,
   `starttime` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -721,7 +765,9 @@ CREATE TABLE `pkg_cdr_failed` (
   KEY `id_user` (`id_user`),
   KEY `id_trunk` (`id_trunk`),
   KEY `calledstation` (`calledstation`),
-  KEY `starttime` (`starttime`)
+  KEY `starttime` (`starttime`),
+  KEY `idx_campaign` (`id_campaign`),
+  KEY `idx_campaign_run` (`id_campaign_run`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

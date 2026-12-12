@@ -64,7 +64,7 @@ class Call extends Model
     {
         $rules = [
             ['id_user, id_plan, calledstation', 'required'],
-            ['id_user, id_plan, id_campaign, id_server, id_trunk, sessiontime, real_sessiontime, sipiax', 'numerical', 'integerOnly' => true],
+            ['id_user, id_plan, id_campaign, id_campaign_run, id_server, id_trunk, sessiontime, real_sessiontime, sipiax', 'numerical', 'integerOnly' => true],
             ['uniqueid, starttime, src, calledstation,
                 terminatecauseid, buycost, sessionbill,  agent_bill, callerid', 'length', 'max' => 50],
         ];
@@ -79,6 +79,7 @@ class Call extends Model
             'idTrunk'    => [self::BELONGS_TO, 'Trunk', 'id_trunk'],
             'idUser'     => [self::BELONGS_TO, 'User', 'id_user'],
             'idCampaign' => [self::BELONGS_TO, 'Campaign', 'id_campaign'],
+            'idCampaignRun' => [self::BELONGS_TO, 'CampaignRun', 'id_campaign_run'],
             'idServer'   => [self::BELONGS_TO, 'Servers', 'id_server'],
         ];
     }
