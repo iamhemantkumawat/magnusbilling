@@ -93,6 +93,14 @@ jobs:
 
       - name: Validate updater scripts
         run: |
+          test -s classic/src/Application.js || {
+            echo "Missing Sencha application entry point: classic/src/Application.js" >&2
+            exit 1
+          }
+          grep -q "Ext.define('MBilling.Application'" classic/src/Application.js || {
+            echo "classic/src/Application.js does not define MBilling.Application" >&2
+            exit 1
+          }
           bash -n protected/commands/cyberx-update.sh
           bash -n protected/commands/update2.sh
           bash -n tools/release/build-cyberx-release.sh
