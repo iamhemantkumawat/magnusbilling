@@ -1,0 +1,107 @@
+#!/bin/bash
+
+set -euo pipefail
+
+ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+BUILD_ROOT="${CYBERX_BUILD_ROOT:-$ROOT_DIR/build/production/MBilling}"
+DIST_DIR="${CYBERX_DIST_DIR:-$ROOT_DIR/dist}"
+STAGE_DIR="$DIST_DIR/stage"
+PACKAGE_NAME="MagnusBilling8-CyberX-current.tar.gz"
+VERSION="${CYBERX_RELEASE_VERSION:-dev}"
+RELEASE_TAG="${CYBERX_RELEASE_TAG:-unreleased}"
+COMMIT="${CYBERX_RELEASE_COMMIT:-$(git -C "$ROOT_DIR" rev-parse HEAD)}"
+BUILT_AT="${CYBERX_RELEASE_BUILT_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git -C "$ROOT_DIR" log -1 --format=%ct)}"
+
+case "$DIST_DIR" in
+    ""|/|"$ROOT_DIR")
+        echo "ERROR: unsafe release output directory: $DIST_DIR" >&2
+        exit 1
+        ;;
+esac
+
+for command_name in rsync tar gzip sha256sum; do
+    command -v "$command_name" >/dev/null || {
+        echo "ERROR: required command not found: $command_name" >&2
+        exit 1
+    }
+done
+
+for profile in blue-triton blue-crisp blue-neptune crisp-touch; do
+    [[ -s "$BUILD_ROOT/$profile/app.js" ]] || {
+        echo "ERROR: compiled profile is missing: $profile/app.js" >&2
+        exit 1
+    }
+done
+
+rm -rf -- "$DIST_DIR"
+mkdir -p "$STAGE_DIR"
+
+rsync -a \
+    --exclude='/.git/' \
+    --exclude='/.github/' \
+    --exclude='/archive/' \
+    --exclude='/build/' \
+    --exclude='/dist/' \
+    --exclude='/.sass-cache/' \
+    --exclude='/protected/runtime/*' \
+    --exclude='/assets/*' \
+    --exclude='/sencha-error-*.log' \
+    "$ROOT_DIR/" "$STAGE_DIR/"
+
+rsync -a "$BUILD_ROOT/" "$STAGE_DIR/"
+
+for required_file in index.html blue-triton/app.js blue-crisp/app.js blue-neptune/app.js crisp-touch/app.js; do
+    [[ -s "$STAGE_DIR/$required_file" ]] || {
+        echo "ERROR: staged release is missing $required_file" >&2
+        exit 1
+    }
+done
+
+if [[ -f "$ROOT_DIR/app/model/CallSummaryDayPrefix.js" ]]; then
+    for profile in blue-triton blue-crisp blue-neptune crisp-touch; do
+        grep -q 'CallSummaryDayPrefix' "$STAGE_DIR/$profile/app.js" || {
+            echo "ERROR: $profile was built without the prefix summary classes." >&2
+            exit 1
+        }
+    done
+fi
+
+cat > "$STAGE_DIR/CYBERX_RELEASE" <<EOF
+{
+  "schema": 1,
+  "product": "CyberX MagnusBilling",
+  "version": "$VERSION",
+  "tag": "$RELEASE_TAG",
+  "commit": "$COMMIT",
+  "built_at": "$BUILT_AT"
+}
+EOF
+
+tar \
+    --sort=name \
+    --mtime="@$SOURCE_DATE_EPOCH" \
+    --owner=0 \
+    --group=0 \
+    --numeric-owner \
+    -C "$STAGE_DIR" \
+    -cf - . | gzip -n > "$DIST_DIR/$PACKAGE_NAME"
+
+package_sha=$(sha256sum "$DIST_DIR/$PACKAGE_NAME" | awk '{print $1}')
+printf '%s  %s\n' "$package_sha" "$PACKAGE_NAME" > "$DIST_DIR/$PACKAGE_NAME.sha256"
+
+cat > "$DIST_DIR/MagnusBilling8-CyberX-current.json" <<EOF
+{
+  "schema": 1,
+  "product": "CyberX MagnusBilling",
+  "version": "$VERSION",
+  "tag": "$RELEASE_TAG",
+  "commit": "$COMMIT",
+  "built_at": "$BUILT_AT",
+  "package": "$PACKAGE_NAME",
+  "sha256": "$package_sha"
+}
+EOF
+
+echo "Created $DIST_DIR/$PACKAGE_NAME"
+echo "SHA256 $package_sha"
