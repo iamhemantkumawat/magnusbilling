@@ -53,11 +53,13 @@ rsync -a "$BUILD_ROOT/" "$STAGE_DIR/"
 
 # Sencha Cmd may remove the source index during a production build. Restore the
 # tracked entry point into the staged package when that happens.
-if [[ ! -s "$STAGE_DIR/index.html" ]]; then
-    git -C "$ROOT_DIR" show HEAD:index.html > "$STAGE_DIR/index.html"
-fi
+for entry_point in index.html index.php; do
+    if [[ ! -s "$STAGE_DIR/$entry_point" ]]; then
+        git -C "$ROOT_DIR" show "HEAD:$entry_point" > "$STAGE_DIR/$entry_point"
+    fi
+done
 
-for required_file in index.html blue-triton/app.js blue-crisp/app.js blue-neptune/app.js crisp-touch/app.js; do
+for required_file in index.html index.php blue-triton/app.js blue-crisp/app.js blue-neptune/app.js crisp-touch/app.js; do
     [[ -s "$STAGE_DIR/$required_file" ]] || {
         echo "ERROR: staged release is missing $required_file" >&2
         exit 1
