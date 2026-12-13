@@ -129,13 +129,14 @@ if [[ -n "$manifest_sha" && "$manifest_sha" != "$actual_sha" ]]; then
 fi
 
 tar -tzf "$work_dir/$PACKAGE_NAME" > "$work_dir/package-files.txt"
-if sed 's#^\./##' "$work_dir/package-files.txt" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
+sed 's#^\./##' "$work_dir/package-files.txt" > "$work_dir/package-files-normalized.txt"
+if grep -Eq '(^/|(^|/)\.\.(/|$))' "$work_dir/package-files-normalized.txt"; then
     echo "ERROR: package contains an unsafe path." >&2
     exit 1
 fi
 
 for required_file in index.php cron.php protected/commands/updateCommand.sh CYBERX_RELEASE; do
-    if ! sed 's#^\./##' "$work_dir/package-files.txt" | grep -Fxq "$required_file"; then
+    if ! grep -Fxq "$required_file" "$work_dir/package-files-normalized.txt"; then
         echo "ERROR: package is missing $required_file." >&2
         exit 1
     fi
