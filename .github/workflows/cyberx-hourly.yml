@@ -1,0 +1,68 @@
+name: Sync official MB8 into CyberX
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: cyberx-official-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'iamhemantkumawat/magnusbilling' && github.ref == 'refs/heads/source'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: codex/custom-release
+          fetch-depth: 0
+      - name: Merge clean upstream changes and check custom files
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/magnussolution/magnusbilling.git refs/heads/source
+          target=$(git rev-parse FETCH_HEAD)
+          current=$(git rev-parse HEAD)
+          if git merge-base --is-ancestor "$target" HEAD; then
+            echo "Already current at $target" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          base=$(git merge-base HEAD "$target")
+          echo "Review https://github.com/magnussolution/magnusbilling/compare/$base...$target" >> "$GITHUB_STEP_SUMMARY"
+          git diff --no-renames --name-only -z "$base" HEAD > "$RUNNER_TEMP/custom"
+          git diff --no-renames --name-only -z "$base" "$target" > "$RUNNER_TEMP/official"
+          python3 - <<'PY'
+          import os, pathlib
+          def files(name):
+              return set((pathlib.Path(os.environ['RUNNER_TEMP']) / name).read_bytes().split(b'\0')) - {b''}
+          official = files('official')
+          review = files('custom') & official
+          review.update(p for p in official if p.startswith((b'.github/', b'tools/release/')))
+          if review:
+              raise SystemExit('Manual merge needed for ' + repr(sorted(review)))
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git merge --no-ff --no-edit "$target"
+          while IFS= read -r -d '' file; do
+            git diff --quiet "$current" HEAD -- ":(literal)$file" || exit 1
+          done < "$RUNNER_TEMP/custom"
+          git diff --name-only -z --diff-filter=ACMR "$current" HEAD > "$RUNNER_TEMP/changed"
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              *.php) php -l "./$file" ;;
+              classic/src/*.js|app/*.js|resources/locale/*.js) node --check "./$file" ;;
+              *.sh) bash -n "./$file" ;;
+            esac
+          done < "$RUNNER_TEMP/changed"
+          node --check classic/src/Application.js
+          node --check resources/locale/en.js
+          php -l protected/commands/UpdateMysqlCommand.php
+          test -s protected/models/CampaignRun.php
+          bash -n protected/commands/update2.sh
+          git push origin HEAD:refs/heads/codex/custom-release
+          echo "Merged $target into codex/custom-release" >> "$GITHUB_STEP_SUMMARY"
