@@ -96,6 +96,14 @@ jobs:
             exit 1
           }
           node --check classic/src/Application.js
+          node <<'JS'
+          const source = require('fs').readFileSync('classic/src/Application.js', 'utf8');
+          const stores = source.match(/\bstores:\s*\[([^\]]+)\]/)[1];
+          for (const type of ['Day', 'Month', 'Per']) {
+            const name = 'CallSummary' + type + 'Prefix';
+            if (!stores.includes("'" + name + "'")) throw Error('Unregistered store ' + name);
+          }
+          JS
           node --check resources/locale/en.js
           php -l protected/commands/UpdateMysqlCommand.php
           bash -n protected/commands/cyberx-update.sh
