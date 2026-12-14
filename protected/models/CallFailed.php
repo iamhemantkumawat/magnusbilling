@@ -54,7 +54,7 @@ class CallFailed extends Model
     {
         $rules = [
             ['id_user, calledstation', 'required'],
-            ['id_user, id_plan, id_trunk, id_server, sipiax, terminatecauseid,hangupcause', 'numerical', 'integerOnly' => true],
+            ['id_user, id_plan, id_campaign, id_campaign_run, id_trunk, id_server, sipiax, terminatecauseid,hangupcause', 'numerical', 'integerOnly' => true],
             ['uniqueid, starttime, callerid, src, calledstation', 'length', 'max' => 50],
         ];
         return $this->getExtraField($rules);
@@ -68,6 +68,8 @@ class CallFailed extends Model
             'idTrunk'  => [self::BELONGS_TO, 'Trunk', 'id_trunk'],
             'idUser'   => [self::BELONGS_TO, 'User', 'id_user'],
             'idServer' => [self::BELONGS_TO, 'Servers', 'id_server'],
+            'idCampaign' => [self::BELONGS_TO, 'Campaign', 'id_campaign'],
+            'idCampaignRun' => [self::BELONGS_TO, 'CampaignRun', 'id_campaign_run'],
         ];
     }
 

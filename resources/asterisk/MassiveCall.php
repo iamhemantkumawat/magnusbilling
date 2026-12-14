@@ -31,6 +31,10 @@ class MassiveCall
         $idPhonenumber         = $agi->get_variable("PHONENUMBER_ID", true);
         $phonenumberCity       = $agi->get_variable("PHONENUMBER_CITY", true);
         $idCampaign            = $agi->get_variable("CAMPAIGN_ID", true);
+        $idCampaignRun         = (int) $agi->get_variable("CAMPAIGN_RUN_ID", true);
+        $campaignRunCondition  = $idCampaignRun > 0 ? " AND id_campaign_run = $idCampaignRun" : '';
+        $CalcAgi->id_campaign = (int) $idCampaign;
+        $CalcAgi->id_campaign_run = $idCampaignRun;
         $idRate                = $agi->get_variable("RATE_ID", true);
         $MAGNUS->id_user       = $agi->get_variable("IDUSER", true);
         $MAGNUS->setAccountcode($agi, $agi->get_variable("USERNAME", true));
@@ -41,7 +45,7 @@ class MassiveCall
 
         $agi->answer();
 
-        $sql = "UPDATE pkg_campaign_report SET status = 3 WHERE id_phonenumber = $idPhonenumber AND id_campaign = $idCampaign ORDER BY id DESC LIMIT 1";
+        $sql = "UPDATE pkg_campaign_report SET status = 3 WHERE id_phonenumber = $idPhonenumber AND id_campaign = $idCampaign$campaignRunCondition ORDER BY id DESC LIMIT 1";
         $agi->verbose($sql, 25);
         $agi->exec($sql);
 
@@ -76,7 +80,7 @@ class MassiveCall
             $amd_status = $agi->get_variable("AMDSTATUS", true);
             $agi->verbose(date("Y-m-d H:i:s") . " => " . $MAGNUS->dnid . ': amd_status ' . $amd_status . ", hangup call", 5);
 
-            $sql = "UPDATE pkg_campaign_report SET status = 4 WHERE id_phonenumber = $idPhonenumber AND id_campaign = $idCampaign ORDER BY id DESC LIMIT 1";
+            $sql = "UPDATE pkg_campaign_report SET status = 4 WHERE id_phonenumber = $idPhonenumber AND id_campaign = $idCampaign$campaignRunCondition ORDER BY id DESC LIMIT 1";
             $agi->verbose($sql, 25);
             $agi->exec($sql);
 
@@ -240,7 +244,7 @@ class MassiveCall
                 $agi->verbose($sql, 25);
                 $agi->exec($sql);
 
-                $sql = "UPDATE pkg_campaign_report SET status = 7 WHERE id_phonenumber = $idPhonenumber AND id_campaign = $idCampaign ORDER BY id DESC LIMIT 1";
+                $sql = "UPDATE pkg_campaign_report SET status = 7 WHERE id_phonenumber = $idPhonenumber AND id_campaign = $idCampaign$campaignRunCondition ORDER BY id DESC LIMIT 1";
                 $agi->verbose($sql, 25);
                 $agi->exec($sql);
 
@@ -421,7 +425,7 @@ class MassiveCall
                     }
                 }
             } else if (is_numeric($res_dtmf['result'])) {
-                $sql = "UPDATE pkg_campaign_report SET status = 4 WHERE id_phonenumber = $idPhonenumber AND id_campaign = $idCampaign ORDER BY id DESC LIMIT 1";
+                $sql = "UPDATE pkg_campaign_report SET status = 4 WHERE id_phonenumber = $idPhonenumber AND id_campaign = $idCampaign$campaignRunCondition ORDER BY id DESC LIMIT 1";
                 $agi->verbose($sql, 25);
                 $agi->exec($sql);
             } else {
@@ -808,9 +812,24 @@ class MassiveCall
             $CalcAgi->buycost          = $buyratecost;
             $CalcAgi->id_prefix        = $id_prefix;
             $CalcAgi->id_campaign      = $idCampaign;
+            $CalcAgi->id_campaign_run  = $idCampaignRun;
             $MAGNUS->CallerID          = intval($destination);
 
             $id_call = $CalcAgi->saveCDR($agi, $MAGNUS, true);
+        }
+
+        if ($idCampaignRun > 0) {
+            $pending = $agi->query(
+                "SELECT COUNT(*) AS pending FROM pkg_phonenumber pn
+                 INNER JOIN pkg_campaign_phonebook cp ON cp.id_phonebook = pn.id_phonebook
+                 WHERE cp.id_campaign = $idCampaign AND pn.status IN (1, 2)"
+            )->fetch(PDO::FETCH_OBJ);
+            if ((int) $pending->pending === 0) {
+                $agi->exec(
+                    "UPDATE pkg_campaign_run SET status = 'completed', completed_at = NOW(), active_count = 0
+                     WHERE id = $idCampaignRun AND status IN ('queued', 'running')"
+                );
+            }
         }
 
         $MAGNUS->hangup($agi);

@@ -340,23 +340,164 @@ class CampaignController extends Controller
             return;
         }
 
-        $isSms = (int) $campaign->type === 0;
-        Yii::import($isSms ? 'application.commands.SmsCommand' : 'application.commands.MassiveCallCommand');
+        if ((int) $campaign->type === 0) {
+            Yii::import('application.commands.SmsCommand');
+            ob_start();
+            $campaignCommand = new SmsCommand('sms', new CConsoleCommandRunner());
+            $result           = $campaignCommand->run([$idCampaign]);
+            $message          = trim(ob_get_clean());
+            $exitCode         = is_int($result) ? $result : 0;
 
-        ob_start();
-        $campaignCommand = $isSms
-            ? new SmsCommand('sms', new CConsoleCommandRunner())
-            : new MassiveCallCommand('massivecall', new CConsoleCommandRunner());
-        $result           = $campaignCommand->run([$idCampaign]);
-        $message          = trim(ob_get_clean());
-        $exitCode         = is_int($result) ? $result : 0;
+            echo json_encode([
+                $this->nameSuccess => $exitCode === 0,
+                $this->nameMsg     => $exitCode === 0
+                ? ($message !== '' ? $message : Yii::t('zii', 'The campaign was processed successfully.'))
+                : ($message !== '' ? $message : Yii::t('zii', 'The campaign could not be processed. Review its settings and try again.')),
+            ]);
+            return;
+        }
+
+        $this->dispatchCampaign($campaign, false);
+    }
+
+    public function actionStartCampaign()
+    {
+        $this->checkActionAccess([], $this->instanceModel->getModule(), 'canUpdate');
+
+        $idCampaign = isset($_POST['id']) ? (int) $_POST['id'] : 0;
+        $campaign   = $idCampaign > 0 ? $this->findAuthorizedCampaignForDispatch($idCampaign) : null;
+
+        if (! isset($campaign->id)) {
+            $this->campaignResponse(false, Yii::t('zii', 'Select a saved campaign before starting the dispatch.'), 404);
+            return;
+        }
+
+        $this->dispatchCampaign($campaign, true);
+    }
+
+    public function actionPauseCampaign()
+    {
+        $this->updateCampaignRunStatus('paused');
+    }
+
+    public function actionResumeCampaign()
+    {
+        $this->updateCampaignRunStatus('running');
+    }
+
+    public function actionStopCampaign()
+    {
+        $this->updateCampaignRunStatus('stopped');
+    }
+
+    public function actionRunStatus()
+    {
+        $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
+        $idRun = isset($_POST['id_run']) ? (int) $_POST['id_run'] : 0;
+        $run   = $idRun > 0 ? CampaignRun::model()->findByPk($idRun) : null;
+
+        $campaign = isset($run->id) ? $this->findAuthorizedCampaignForDispatch((int) $run->id_campaign) : null;
+        if (! isset($run->id) || ! isset($campaign->id)) {
+            $this->campaignResponse(false, Yii::t('zii', 'Campaign run not found.'), 404);
+            return;
+        }
 
         echo json_encode([
-            $this->nameSuccess => $exitCode === 0,
-            $this->nameMsg     => $exitCode === 0
-            ? ($message !== '' ? $message : Yii::t('zii', 'The campaign was processed successfully.'))
-            : ($message !== '' ? $message : Yii::t('zii', 'The campaign could not be processed. Review its settings and try again.')),
+            $this->nameSuccess => true,
+            'run'              => $run->attributes,
         ]);
+    }
+
+    protected function dispatchCampaign($campaign, $manual)
+    {
+        if ((int) $campaign->type !== 1) {
+            $this->campaignResponse(false, Yii::t('zii', 'Only voice campaigns can be started from this control.'), 400);
+            return;
+        }
+
+        $activeRun = CampaignRun::model()->find(
+            'id_campaign = :campaign AND status IN (\'queued\', \'running\', \'paused\')',
+            [':campaign' => (int) $campaign->id]
+        );
+        if (isset($activeRun->id)) {
+            $this->campaignResponse(false, Yii::t('zii', 'This campaign already has an active run.'), 409, $activeRun);
+            return;
+        }
+
+        $run = CampaignRun::createForCampaign($campaign, 'queued');
+        Yii::import('application.commands.MassiveCallCommand');
+
+        ob_start();
+        $command = new MassiveCallCommand('massivecall', new CConsoleCommandRunner());
+        $args    = [$campaign->id, $run->id];
+        if ($manual) {
+            $args[] = 'manual';
+        }
+        $result   = $command->run($args);
+        $message  = trim(ob_get_clean());
+        $exitCode = is_int($result) ? $result : 0;
+
+        if ($exitCode !== 0) {
+            $run->status = 'failed';
+            $run->last_error = $message;
+            $run->completed_at = date('Y-m-d H:i:s');
+            $run->save(false);
+        }
+
+        $this->campaignResponse(
+            $exitCode === 0,
+            $message !== '' ? $message : Yii::t('zii', 'Campaign run started.'),
+            $exitCode === 0 ? 200 : 400,
+            $run
+        );
+    }
+
+    protected function updateCampaignRunStatus($status)
+    {
+        $this->checkActionAccess([], $this->instanceModel->getModule(), 'canUpdate');
+        $idRun = isset($_POST['id_run']) ? (int) $_POST['id_run'] : 0;
+        $run   = $idRun > 0 ? CampaignRun::model()->findByPk($idRun) : null;
+
+        $campaign = isset($run->id) ? $this->findAuthorizedCampaignForDispatch((int) $run->id_campaign) : null;
+        if (! isset($run->id) || ! isset($campaign->id)) {
+            $this->campaignResponse(false, Yii::t('zii', 'Campaign run not found.'), 404);
+            return;
+        }
+
+        $allowed = [
+            'paused'  => ['queued', 'running'],
+            'running' => ['paused'],
+            'stopped' => ['queued', 'running', 'paused'],
+        ];
+        if (! in_array($run->status, $allowed[$status], true)) {
+            $this->campaignResponse(false, Yii::t('zii', 'The campaign run cannot change from its current state.'), 409, $run);
+            return;
+        }
+
+        $run->status = $status;
+        if ($status === 'paused') {
+            $run->paused_at = date('Y-m-d H:i:s');
+        } elseif ($status === 'stopped') {
+            $run->stopped_at = date('Y-m-d H:i:s');
+            $run->completed_at = date('Y-m-d H:i:s');
+        }
+        $run->save(false);
+        $this->campaignResponse(true, Yii::t('zii', 'Campaign run updated.'), 200, $run);
+    }
+
+    protected function campaignResponse($success, $message, $httpCode = 200, $run = null)
+    {
+        if ($httpCode !== 200) {
+            header('HTTP/1.0 ' . $httpCode);
+        }
+        $response = [
+            $this->nameSuccess => $success,
+            $this->nameMsg     => $message,
+        ];
+        if ($run !== null) {
+            $response['run'] = $run->attributes;
+        }
+        echo json_encode($response);
     }
 
     protected function findAuthorizedCampaignForDispatch($idCampaign)

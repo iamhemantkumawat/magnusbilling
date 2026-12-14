@@ -21,5 +21,59 @@
 Ext.define('MBilling.view.campaignDashboard.Controller', {
     extend: 'Ext.ux.app.ViewController',
     alias: 'controller.campaigndashboard',
+
+    runAction: function (action) {
+        var me = this,
+            selected = me.list.getSelectionModel().getSelection()[0];
+
+        if (! selected) {
+            Ext.ux.Alert.alert(me.titleError, t('Please select one campaign'), 'notification');
+            return;
+        }
+
+        var runId = selected.get('runId');
+        if (action === 'start') {
+            Ext.Ajax.request({
+                url: 'index.php/campaign/startCampaign',
+                params: {id: selected.get('id')},
+                scope: me,
+                callback: function () { me.list.store.load(); },
+                success: function (response) {
+                    response = Ext.decode(response.responseText);
+                    Ext.ux.Alert.alert(
+                        response[me.nameSuccessRequest] ? me.titleSuccess : me.titleError,
+                        response[me.nameMsgRequest],
+                        response[me.nameSuccessRequest] ? 'success' : 'error'
+                    );
+                }
+            });
+            return;
+        }
+
+        if (! runId) {
+            Ext.ux.Alert.alert(me.titleError, t('This campaign has no active run.'), 'notification');
+            return;
+        }
+
+        Ext.Ajax.request({
+            url: 'index.php/campaign/' + action + 'Campaign',
+            params: {id_run: runId},
+            scope: me,
+            callback: function () { me.list.store.load(); },
+            success: function (response) {
+                response = Ext.decode(response.responseText);
+                Ext.ux.Alert.alert(
+                    response[me.nameSuccessRequest] ? me.titleSuccess : me.titleError,
+                    response[me.nameMsgRequest],
+                    response[me.nameSuccessRequest] ? 'success' : 'error'
+                );
+            }
+        });
+    },
+
+    onStartCampaign: function () { this.runAction('start'); },
+    onPauseCampaign: function () { this.runAction('pause'); },
+    onResumeCampaign: function () { this.runAction('resume'); },
+    onStopCampaign: function () { this.runAction('stop'); },
     formHidden: true
 });

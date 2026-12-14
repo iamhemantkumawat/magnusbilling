@@ -34,6 +34,22 @@ Ext.define('MBilling.view.campaignDashboard.List', {
         me.buttonUpdateLot = false;
         me.refreshTime = (localStorage && localStorage.getItem('campaignDashBoardRefresh')) || me.refreshTime;
         me.extraButtons = [{
+            text: t('Start campaign'),
+            iconCls: 'play',
+            handler: 'onStartCampaign'
+        }, {
+            text: t('Pause'),
+            iconCls: 'pause',
+            handler: 'onPauseCampaign'
+        }, {
+            text: t('Resume'),
+            iconCls: 'play',
+            handler: 'onResumeCampaign'
+        }, {
+            text: t('Stop'),
+            iconCls: 'stop',
+            handler: 'onStopCampaign'
+        }, {
             xtype: 'numberfield',
             field: 'jmlhBrg',
             fieldLabel: t('Refresh rate'),
@@ -92,6 +108,18 @@ Ext.define('MBilling.view.campaignDashboard.List', {
             header: t('Leads remaining to dial'),
             dataIndex: 'callsRemaningToDial',
             flex: 4
+        }, {
+            header: t('Run status'),
+            dataIndex: 'runStatus',
+            flex: 3
+        }, {
+            header: t('Run answered'),
+            dataIndex: 'runAnswered',
+            flex: 3
+        }, {
+            header: t('Run failed'),
+            dataIndex: 'runFailed',
+            flex: 3
         }];
         me.sessionLoad = Ext.create('Ext.util.DelayedTask', function() {
             me.store.load();

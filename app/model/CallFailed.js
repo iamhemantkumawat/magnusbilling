@@ -39,6 +39,12 @@ Ext.define('MBilling.model.CallFailed', {
         name: 'id_prefix',
         type: 'int'
     }, {
+        name: 'id_campaign',
+        type: 'int'
+    }, {
+        name: 'id_campaign_run',
+        type: 'int'
+    }, {
         name: 'starttime',
         type: 'date',
         dateFormat: 'Y-m-d H:i:s'
@@ -63,7 +69,7 @@ Ext.define('MBilling.model.CallFailed', {
     }, {
         name: 'hangupcause',
         type: 'int'
-    }, 'idPrefixdestination', 'idUserusername', 'idPlanname', 'idTrunktrunkcode', 'idServername'],
+    }, 'idPrefixdestination', 'idUserusername', 'idPlanname', 'idTrunktrunkcode', 'idServername', 'idCampaignname'],
     proxy: {
         type: 'uxproxy',
         module: 'callFailed'

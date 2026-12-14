@@ -115,6 +115,12 @@ Ext.define('MBilling.view.callFailed.List', {
             dataIndex: 'hangupcause',
             flex: 3
         }, {
+            header: t('Campaign'),
+            dataIndex: 'idCampaignname',
+            flex: 3,
+            hidden: true,
+            hideable: true
+        }, {
             header: t('Uniqueid'),
             dataIndex: 'uniqueid',
             flex: 3,
