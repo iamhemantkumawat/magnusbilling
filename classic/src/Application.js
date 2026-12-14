@@ -71,7 +71,7 @@ Ext.define('MBilling.Application', {
                     App.user.decimalPrecision = response.decimal;
                     App.user.userCount = response.userCount;
                     App.user.asteriskVersion = response.asterisk_version;
-                    App.user.l = response[k];
+                    App.user.l = typeof response[k] === 'string' ? response[k] : '';
                     App.user.version = response.version;
                     App.user.email = response.email;
                     App.user.social_media_network = response.social_media_network;
