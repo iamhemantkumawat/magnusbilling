@@ -8,6 +8,7 @@ PACKAGE_NAME="MagnusBilling8-CyberX-current.tar.gz"
 PACKAGE_NAME="${CYBERX_PACKAGE_NAME:-$PACKAGE_NAME}"
 CHECKSUM_NAME="${CYBERX_CHECKSUM_NAME:-${PACKAGE_NAME}.sha256}"
 MANIFEST_NAME="${CYBERX_MANIFEST_NAME:-MagnusBilling8-CyberX-current.json}"
+RELEASE_QUERY="${CYBERX_RELEASE_QUERY:-}"
 LOCK_FILE="${CYBERX_UPDATE_LOCK_FILE:-/run/lock/magnusbilling-update.lock}"
 STATE_DIR="${CYBERX_UPDATE_STATE_DIR:-/var/lib/magnusbilling}"
 MODE="install"
@@ -90,6 +91,10 @@ trap 'rm -rf -- "$work_dir"' EXIT
 
 download() {
     local asset="$1"
+    local url="$RELEASE_BASE_URL/$asset"
+    if [[ -n "$RELEASE_QUERY" ]]; then
+        url="$url?$RELEASE_QUERY"
+    fi
     echo "Downloading ${asset}..."
     curl \
         --fail \
@@ -100,7 +105,7 @@ download() {
         --silent \
         --show-error \
         --output "$work_dir/$asset" \
-        "$RELEASE_BASE_URL/$asset"
+        "$url"
 }
 
 download "$PACKAGE_NAME"
