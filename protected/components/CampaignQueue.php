@@ -1,0 +1,172 @@
+<?php
+/** Durable voice runs. All workers and web controls share the database lock. */
+final class CampaignQueue
+{
+    private $db;
+
+    public function __construct(PDO $db)
+    {
+        $this->db = $db;
+        $this->db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    }
+
+    public function sql($query, ...$args)
+    {
+        $stmt = $this->db->prepare($query);
+        $stmt->execute($args);
+        return $stmt;
+    }
+
+    public function locked($callback)
+    {
+        if (!$this->sql("SELECT GET_LOCK(CONCAT(DATABASE(),'.voice'), 5)")->fetchColumn()) {
+            throw new RuntimeException('Campaign worker busy. Try again.');
+        }
+        try {
+            return $callback();
+        } finally {
+            $this->sql("SELECT RELEASE_LOCK(CONCAT(DATABASE(),'.voice'))");
+        }
+    }
+
+    public static function open($c, $now)
+    {
+        if ((int)$c->type !== 1 || (int)$c->status !== 1 || $c->frequency < 1) {
+            return false;
+        }
+        if ($c->voice_mode === 'manual' || $c->voice_mode === 'always') {
+            return true;
+        }
+        $day = strtolower(date('l', $now));
+        $time = date('H:i:s', $now);
+        return $c->voice_mode === 'scheduled' && $c->$day && strtotime($c->startingdate) !== false
+            && strtotime($c->startingdate) <= $now && $now < strtotime($c->expirationdate)
+            && $c->daily_start_time <= $time && $time < $c->daily_stop_time;
+    }
+
+    public function start($c, $automatic = false)
+    {
+        $last = $this->sql("SELECT * FROM pkg_campaign_run WHERE id_campaign=? ORDER BY id DESC LIMIT 1", $c->id)->fetch(PDO::FETCH_OBJ);
+        if ($last && (int)$last->id_user !== (int)$c->id_user) {
+            throw new DomainException('Campaign owner changed. Create a separate campaign.');
+        }
+        if ($last && in_array($last->status, ['queued','running','paused'], true)) {
+            if (!$automatic) {
+                throw new DomainException('A run already exists. Resume it instead.');
+            }
+            if (!$this->sql('SELECT 1 FROM pkg_campaign_run_contact WHERE run_id=? LIMIT 1', $last->id)->fetchColumn()) {
+                return 0; // Never take over a legacy run lacking an isolated contact snapshot.
+            }
+            return $last->status === 'paused' ? 0 : (int)$last->id;
+        }
+        // Never restart completed or stopped campaigns on the next cron tick.
+        if ($automatic && ($last || $c->voice_mode === 'manual')) {
+            return 0;
+        }
+        if (!self::open($c, time())) {
+            throw new DomainException('Check campaign status, frequency and schedule.');
+        }
+        if ($this->sql("SELECT COUNT(*) FROM pkg_campaign_run_contact j JOIN pkg_campaign_run r ON r.id=j.run_id
+            WHERE r.id_campaign=? AND j.state='active'", $c->id)->fetchColumn()) {
+            throw new DomainException('Wait for in-flight calls to finish.');
+        }
+        $this->db->beginTransaction();
+        try {
+            $this->sql("INSERT INTO pkg_campaign_run(id_campaign,id_user,status,started_at,last_error)
+                VALUES(?,?,'queued',NOW(),'')", $c->id, $c->id_user);
+            $id = (int)$this->db->lastInsertId();
+            $this->sql("INSERT INTO pkg_campaign_run_contact(run_id,user_id,phone_id,destination)
+                SELECT ?,?,MIN(p.id),TRIM(LEADING '+' FROM p.number)
+                FROM pkg_phonenumber p JOIN pkg_phonebook b ON b.id=p.id_phonebook
+                JOIN pkg_campaign_phonebook cp ON cp.id_phonebook=b.id
+                WHERE cp.id_campaign=? AND b.id_user=? AND b.status=1 AND p.status=1
+                AND p.creationdate<=NOW() AND p.voice_consent=1
+                AND p.number REGEXP '^[+]?[1-9][0-9]{6,14}$'
+                GROUP BY TRIM(LEADING '+' FROM p.number)", $id,$c->id_user,$c->id,$c->id_user);
+            $this->sql("DELETE FROM pkg_campaign_run_contact WHERE run_id=? AND NOT (" . self::eligible() . ")", $id,$c->id);
+            $count = $this->sql("SELECT COUNT(*) FROM pkg_campaign_run_contact WHERE run_id=?", $id)->fetchColumn();
+            if (!$count) {
+                throw new DomainException('No eligible contacts with recorded consent.');
+            }
+            $this->sql('UPDATE pkg_campaign_run SET remaining_count=?,total_numbers=? WHERE id=?', $count,$count,$id);
+            $this->db->commit();
+            return $id;
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+
+    // Recheck list membership, consent and account-wide opt-outs immediately before every attempt.
+    private static function eligible()
+    {
+        return "EXISTS (SELECT 1 FROM pkg_phonenumber p JOIN pkg_phonebook b ON b.id=p.id_phonebook
+            JOIN pkg_campaign_phonebook cp ON cp.id_phonebook=b.id
+            WHERE cp.id_campaign=? AND b.id_user=user_id AND b.status=1 AND p.id=phone_id
+            AND TRIM(LEADING '+' FROM p.number)=destination AND p.status=1 AND p.voice_consent=1)
+            AND NOT EXISTS (SELECT 1 FROM pkg_phonenumber o JOIN pkg_phonebook ob ON ob.id=o.id_phonebook
+                WHERE ob.id_user=user_id AND o.voice_consent=2 AND TRIM(LEADING '+' FROM o.number)=destination)
+            AND NOT EXISTS (SELECT 1 FROM pkg_campaign_restrict_phone x WHERE TRIM(LEADING '+' FROM x.number)=destination)
+            AND NOT EXISTS (SELECT 1 FROM pkg_restrict_phone x WHERE x.id_user IN (0,user_id) AND TRIM(LEADING '+' FROM x.number)=destination)";
+    }
+
+    public function next($run, $campaign)
+    {
+        $row = $this->sql("SELECT *,(" . self::eligible() . ") AS allowed FROM pkg_campaign_run_contact
+            WHERE run_id=? AND state='pending' AND due<=NOW() ORDER BY due,id LIMIT 1", $campaign,$run)->fetch(PDO::FETCH_OBJ);
+        if ($row && !$row->allowed) {
+            $this->sql("UPDATE pkg_campaign_run_contact SET state='excluded' WHERE id=?", $row->id);
+            return false;
+        }
+        return $row;
+    }
+
+    public function refresh($run)
+    {
+        $this->sql("UPDATE pkg_campaign_run r JOIN (SELECT run_id,SUM(state='active') live,
+            SUM(state IN ('pending','active','cancelled')) remaining,SUM(attempts) sent,SUM(GREATEST(attempts-1,0)) retries,
+            SUM(state='answered') answered,SUM(state='failed') failed FROM pkg_campaign_run_contact
+            WHERE run_id=? GROUP BY run_id) t ON t.run_id=r.id SET r.active_count=t.live,r.queued_count=t.sent,
+            r.retry_count=t.retries,r.answered_count=t.answered,r.failed_count=t.failed,
+            r.remaining_count=t.remaining,r.completed_at=IF(t.remaining=0,COALESCE(r.completed_at,NOW()),r.completed_at),
+            r.status=IF(t.remaining=0 AND r.status IN ('running','queued','paused'),'completed',r.status)", $run);
+    }
+
+    public function transition($id, $status)
+    {
+        $allowed = ['paused'=>['queued','running'], 'running'=>['paused'], 'stopped'=>['queued','running','paused']];
+        $from = $this->sql('SELECT status FROM pkg_campaign_run WHERE id=?',$id)->fetchColumn();
+        if (!in_array($from,$allowed[$status] ?? [],true)) {
+            return false;
+        }
+        $now = date('Y-m-d H:i:s');
+        $this->sql("UPDATE pkg_campaign_run SET status=?,paused_at=?,stopped_at=?,completed_at=?,last_error='' WHERE id=?",
+            $status,$status === 'paused' ? $now : null,$status === 'stopped' ? $now : null,$status === 'stopped' ? $now : null,$id);
+        if ($status === 'stopped') {
+            $this->sql("UPDATE pkg_campaign_run_contact SET state='cancelled' WHERE run_id=? AND state='pending'", $id);
+        }
+        $this->refresh($id);
+        return true;
+    }
+
+    public function failed($token)
+    {
+        $this->db->beginTransaction();
+        try {
+            $j = $this->sql("SELECT j.*,r.id_campaign,r.status,c.voice_interval,c.voice_retries
+                FROM pkg_campaign_run_contact j JOIN pkg_campaign_run r ON r.id=j.run_id
+                JOIN pkg_campaign c ON c.id=r.id_campaign WHERE j.token=? AND j.state='active' FOR UPDATE",
+                $token)->fetch(PDO::FETCH_OBJ);
+            if ($j) {
+                $retry = $j->attempts <= min(5,$j->voice_retries) && in_array($j->status,['running','paused'],true);
+                $this->sql("UPDATE pkg_campaign_run_contact SET state=?,due=DATE_ADD(NOW(),INTERVAL ? MINUTE)
+                    WHERE id=?", $retry ? 'pending' : 'failed',max(1,(int)$j->voice_interval),$j->id);
+                $this->refresh($j->run_id);
+            }
+            $this->db->commit();
+        } catch (Throwable $e) {
+            $this->db->rollBack();
+            throw $e;
+        }
+    }
+}

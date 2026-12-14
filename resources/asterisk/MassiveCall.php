@@ -43,6 +43,19 @@ class MassiveCall
         $MAGNUS->id_plan_agent = $agi->get_variable("AGENT_ID_PLAN", true);
         $MAGNUS->destination   = $destination   = $MAGNUS->dnid;
 
+        $token = (string)$agi->get_variable('VOICE_TOKEN', true);
+        $voice = null;
+        if ($token !== '') {
+            if (!preg_match('/^[a-f0-9]{24}$/D', $token)) {
+                return;
+            }
+            $voice = $agi->query("SELECT id FROM pkg_campaign_run_contact
+                WHERE token='$token' AND run_id=$idCampaignRun AND state='active'")->fetch(PDO::FETCH_OBJ);
+            if (!$voice) {
+                return;
+            }
+        }
+
         $agi->answer();
 
         $sql = "UPDATE pkg_campaign_report SET status = 3 WHERE id_phonenumber = $idPhonenumber AND id_campaign = $idCampaign$campaignRunCondition ORDER BY id DESC LIMIT 1";
@@ -84,14 +97,18 @@ class MassiveCall
             $agi->verbose($sql, 25);
             $agi->exec($sql);
 
-            $sql = "UPDATE pkg_phonenumber SET status = 5, info = '" . $agi->get_variable("AMDCAUSE", true) . "' WHERE id = $idPhonenumber LIMIT 1";
-            $agi->verbose($sql, 25);
-            $agi->exec($sql);
+            if (!$voice) {
+                $sql = "UPDATE pkg_phonenumber SET status = 5, info = '" . $agi->get_variable("AMDCAUSE", true) . "' WHERE id = $idPhonenumber LIMIT 1";
+                $agi->verbose($sql, 25);
+                $agi->exec($sql);
+            }
         } else {
 
-            $sql = "UPDATE pkg_phonenumber SET status = 3 WHERE id = $idPhonenumber LIMIT 1";
-            $agi->verbose($sql, 25);
-            $agi->exec($sql);
+            if (!$voice) {
+                $sql = "UPDATE pkg_phonenumber SET status = 3 WHERE id = $idPhonenumber LIMIT 1";
+                $agi->verbose($sql, 25);
+                $agi->exec($sql);
+            }
 
             $forward_number = $modelCampaign->forward_number;
 
@@ -240,9 +257,11 @@ class MassiveCall
             //if have a forward                         if res_dtmf is equal the digit_authorize                OR press any digit and digit_authorize equal -2 (any digit)    OR  digit_authorize equal -3 (every)
             if (strlen($forward_number) > 2 && (($res_dtmf['result'] == $modelCampaign->digit_authorize) || ($res_dtmf['result'] >= 0 && strlen($res_dtmf['result']) > 0 && $modelCampaign->digit_authorize == -2) || $modelCampaign->digit_authorize == -3)) {
                 $agi->verbose("have Forward number $forward_number");
-                $sql = "UPDATE pkg_phonenumber SET info = 'Forward DTMF " . $res_dtmf['result'] . " at " . date('Y-m-d H:i:s') . "' WHERE id = $idPhonenumber LIMIT 1";
-                $agi->verbose($sql, 25);
-                $agi->exec($sql);
+                if (!$voice) {
+                    $sql = "UPDATE pkg_phonenumber SET info = 'Forward DTMF " . $res_dtmf['result'] . " at " . date('Y-m-d H:i:s') . "' WHERE id = $idPhonenumber LIMIT 1";
+                    $agi->verbose($sql, 25);
+                    $agi->exec($sql);
+                }
 
                 $sql = "UPDATE pkg_campaign_report SET status = 7 WHERE id_phonenumber = $idPhonenumber AND id_campaign = $idCampaign$campaignRunCondition ORDER BY id DESC LIMIT 1";
                 $agi->verbose($sql, 25);
@@ -818,7 +837,9 @@ class MassiveCall
             $id_call = $CalcAgi->saveCDR($agi, $MAGNUS, true);
         }
 
-        if ($idCampaignRun > 0) {
+        if ($voice) {
+            $agi->exec("UPDATE pkg_campaign_run_contact SET state='answered' WHERE token='$token' AND state='active'");
+        } elseif ($idCampaignRun > 0) {
             $pending = $agi->query(
                 "SELECT COUNT(*) AS pending FROM pkg_phonenumber pn
                  INNER JOIN pkg_campaign_phonebook cp ON cp.id_phonebook = pn.id_phonebook

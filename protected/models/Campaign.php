@@ -63,6 +63,9 @@ class Campaign extends Model
     {
         $rules = [
             ['name, id_user', 'required'],
+            ['voice_mode','in','range'=>['manual','always','scheduled']],
+            ['voice_retries','numerical','integerOnly'=>true,'min'=>0,'max'=>5],
+            ['voice_interval','numerical','integerOnly'=>true,'min'=>1,'max'=>1440],
             ['id_user, digit_authorize, id_plan,restrict_phone, secondusedreal, enable_max_call, nb_callmade, type, monday, tuesday, wednesday, thursday, friday, saturday, sunday, status, frequency, auto_reprocess, max_frequency', 'numerical', 'integerOnly' => true],
             ['name, audio, audio_2,record_call, callerid', 'length', 'max' => 100],
             ['startingdate, expirationdate', 'length', 'max' => 50],

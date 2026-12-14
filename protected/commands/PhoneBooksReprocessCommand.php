@@ -22,7 +22,7 @@ class PhoneBooksReprocessCommand extends ConsoleCommand
 {
     public function run($args)
     {
-        $modelCampaign = Campaign::model()->findAll('status = 1 AND auto_reprocess = 1');
+        $modelCampaign = Campaign::model()->findAll('status = 1 AND auto_reprocess = 1 AND type <> 1');
         foreach ($modelCampaign as $key => $campaign) {
 
             $modelCampaignPhonebook = CampaignPhonebook::model()->findAll('id_campaign = :key', [':key' => $campaign->id]);

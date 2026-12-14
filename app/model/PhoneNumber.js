@@ -20,7 +20,7 @@
  */
 Ext.define('MBilling.model.PhoneNumber', {
     extend: 'Ext.data.Model',
-    fields: [{
+    fields: [{name:'voice_consent',type:'int'}, {
         name: 'id',
         type: 'int'
     }, {

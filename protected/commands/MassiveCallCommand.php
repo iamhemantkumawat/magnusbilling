@@ -22,370 +22,186 @@ class MassiveCallCommand extends ConsoleCommand
 {
     public function run($args)
     {
-        $lockPath = sys_get_temp_dir() . '/magnusbilling-campaign-dispatch.lock';
-        $lock     = @fopen($lockPath, 'c');
-        if ($lock !== false) {
-            @chmod($lockPath, 0666);
+        Yii::app()->db->setActive(true);
+        $q = new CampaignQueue(Yii::app()->db->getPdoInstance());
+        $config = LoadConfig::getConfig();
+        if ($args) {
+            throw new InvalidArgumentException('Use the campaign dashboard to start individual runs.');
         }
-        if ($lock === false || ! flock($lock, LOCK_EX | LOCK_NB)) {
-            echo Yii::t('zii', 'Another campaign dispatch is already in progress. Wait a moment and try again.') . "\n";
-            return 1;
-        }
-
-        $config         = LoadConfig::getConfig();
-        $UNIX_TIMESTAMP = "UNIX_TIMESTAMP(";
-        $idCampaign     = isset($args[0]) ? (int) $args[0] : 0;
-        $idRun          = isset($args[1]) ? (int) $args[1] : 0;
-        $manual         = isset($args[2]) && $args[2] === 'manual';
-
-        $tab_day  = [1 => 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
-        $num_day  = date('N');
-        $name_day = $tab_day[$num_day];
-
-        $filter = $manual
-            ? 'status = :key AND type = :key  AND frequency > 0'
-            : 'status = :key AND type = :key  AND ' . $name_day . ' = :key AND startingdate <= :key1 AND expirationdate > :key1
-                        AND  daily_start_time <= :key2 AND daily_stop_time > :key2 AND frequency > 0';
-
-        $params = [
-            ':key'  => 1,
-            ':key1' => date('Y-m-d H:i:s'),
-            ':key2' => date('H:i:s'),
-        ];
-
-        if ($idCampaign > 0) {
-            $filter                .= ' AND id = :id_campaign';
-            $params[':id_campaign'] = $idCampaign;
-        }
-
-        $modelCampaign = Campaign::model()->findAll([
-            'condition' => $filter,
-            'params'    => $params,
-            'order'     => 'RAND()',
-        ]);
-
-        if ($idCampaign > 0 && ! isset($modelCampaign[0])) {
-            $campaign = Campaign::model()->findByPk($idCampaign);
-            $reasons  = [];
-
-            if (! isset($campaign->id)) {
-                $reasons[] = Yii::t('zii', 'The selected campaign no longer exists. Refresh the list and select another campaign.');
-            } else {
-                if ((int) $campaign->status !== 1) {
-                    $reasons[] = Yii::t('zii', 'Activate the campaign in the Status field.');
-                }
-                if ((int) $campaign->type !== 1) {
-                    $reasons[] = Yii::t('zii', 'Change the campaign Type to Voice.');
-                }
-                if ((int) $campaign->frequency <= 0) {
-                    $reasons[] = Yii::t('zii', 'Set the campaign Frequency to a value greater than zero.');
-                }
-                if (! $manual && (int) $campaign->{$name_day} !== 1) {
-                    $reasons[] = Yii::t(
-                        'zii',
-                        'Enable {day} in the campaign schedule.',
-                        ['{day}' => Yii::t('zii', ucfirst($name_day))]
-                    );
-                }
-                if (! $manual && $campaign->startingdate > date('Y-m-d H:i:s')) {
-                    $reasons[] = Yii::t(
-                        'zii',
-                        'The campaign starts on {date}. Wait until this date or change the Start date.',
-                        ['{date}' => $campaign->startingdate]
-                    );
-                }
-                if (! $manual && $campaign->expirationdate <= date('Y-m-d H:i:s')) {
-                    $reasons[] = Yii::t(
-                        'zii',
-                        'The campaign expired on {date}. Change the Expiration date.',
-                        ['{date}' => $campaign->expirationdate]
-                    );
-                }
-                if (! $manual && $campaign->daily_start_time > date('H:i:s')) {
-                    $reasons[] = Yii::t(
-                        'zii',
-                        'Calling starts at {time}. Wait until this time or change the Daily start time.',
-                        ['{time}' => $campaign->daily_start_time]
-                    );
-                }
-                if (! $manual && $campaign->daily_stop_time <= date('H:i:s')) {
-                    $reasons[] = Yii::t(
-                        'zii',
-                        'Calling ended at {time}. Change the Daily stop time to a later time.',
-                        ['{time}' => $campaign->daily_stop_time]
-                    );
-                }
+        $end = time() + 55;
+        $lastScan = 0;
+        $next = [];
+        do {
+            $busy = false;
+            if (time() - $lastScan >= 5) {
+                $lastScan = time();
+                $q->locked(function () use ($q) {
+                    $this->reconcile($q);
+                });
             }
-
-            echo implode("\n", $reasons) . "\n";
-            return 1;
-        }
-
-        if ($this->debug >= 1) {
-            echo "\nFound " . count($modelCampaign) . " Campaign\n\n";
-        }
-
-        foreach ($modelCampaign as $campaign) {
-            if ($this->debug >= 1) {
-                echo "SEARCH NUMBER IN CAMPAIGN " . $campaign->name . "\n";
-            }
-            $reportValues = '';
-
-            $id_plan  = $campaign->id_plan > 0 ? $campaign->id_plan : $campaign->idUser->id_plan;
-            $id_user  = $campaign->idUser->id;
-            $username = $campaign->idUser->username;
-            $id_agent = $campaign->idUser->id_user;
-
-            $run = $idRun > 0 ? CampaignRun::model()->findByPk($idRun) : CampaignRun::createForCampaign($campaign);
-            if (! isset($run->id) || (int) $run->id_campaign !== (int) $campaign->id || ! $run->isDispatchable()) {
-                continue;
-            }
-            if ($run->status === 'queued') {
-                $run->status = 'running';
-                $run->started_at = $run->started_at ?: date('Y-m-d H:i:s');
-                $run->save(false);
-            }
-
-            if ($id_agent > 1) {
-                $id_plan_agent = $id_plan;
-                $modelAgent    = User::model()->findByPk((int) $id_agent);
-                $id_plan       = $modelAgent->id_plan;
-            } else {
-                $id_plan_agent = 0;
-            }
-
-            if (UserCreditManager::checkGlobalCredit($id_user) === false) {
-                if ($this->debug >= 1) {
-                    echo " USER NO CREDIT FOR CALL " . $username . "\n\n\n";
+            $ids = $q->sql("SELECT id FROM pkg_campaign WHERE status=1 AND type=1 AND frequency>0
+                AND (voice_mode<>'manual' OR EXISTS
+                (SELECT 1 FROM pkg_campaign_run WHERE id_campaign=pkg_campaign.id AND status IN ('queued','running')))")->fetchAll(PDO::FETCH_COLUMN);
+            foreach ($ids as $id) {
+                if (($next[$id] ?? 0) > microtime(true)) {
+                    $busy = true;
+                    continue;
                 }
-
-                continue;
-            }
-
-            $modelServers = Servers::model()->count('status = 1 AND weight > 0 AND (type = :key OR type = :key1)', [':key' => 'mbilling', ':key1' => 'asterisk']);
-
-            $campaign->frequency = $modelServers > 0 ? ceil($campaign->frequency / $modelServers) : $campaign->frequency;
-
-            //get all campaign phonebook
-            $modelCampaignPhonebook = CampaignPhonebook::model()->findAll(
-                [
-                    'condition' => 'id_campaign = :key',
-                    'params'    => [':key' => $campaign->id],
-                    'order'     => 'RAND()',
-                ]
-            );
-
-            $ids_phone_books = [];
-            foreach ($modelCampaignPhonebook as $key => $phonebook) {
-                $ids_phone_books[] = $phonebook->id_phonebook;
-            }
-
-            $criteria = new CDbCriteria();
-            $criteria->addInCondition('id_phonebook', $ids_phone_books);
-            $criteria->addCondition('status = :key AND creationdate < :key1');
-            $criteria->params[':key']  = 1;
-            $criteria->params[':key1'] = date('Y-m-d H:i:s');
-            $run->total_numbers = (int) PhoneNumber::model()->count($criteria);
-            $run->save(false);
-            $criteria->limit           = $campaign->frequency;
-            $modelPhoneNumber          = PhoneNumber::model()->findAll($criteria);
-
-            if ($this->debug >= 1) {
-                echo 'Found ' . count($modelPhoneNumber) . ' Numbers in Campaign ' . "\n";
-            }
-
-            if (! isset($modelPhoneNumber[0])) {
-                $run->status = 'completed';
-                $run->completed_at = date('Y-m-d H:i:s');
-                $run->save(false);
-                if ($this->debug >= 1) {
-                    echo "NO PHONE FOR CALL" . "\n\n\n";
-                }
-
-                continue;
-            }
-
-            if ($campaign->frequency <= 60) {
-                //se for menos de 60 por minutos divido 60 pela frequncia e depois somo o resultado para mandar 1 chamada a cada segundos resultante da divisao.
-                $sleep = 60 / $campaign->frequency;
-            } else {
-                //divido a frequencia por 60 e depois mando o resultado em cada segundo.
-                $sleep = $campaign->frequency / 60;
-            }
-
-            $i           = 0;
-            $callsQueued = 0;
-            $ids         = [];
-            $sleepNext   = 1;
-
-            foreach ($modelPhoneNumber as $phone) {
-                $ids[] = $phone->id;
-            }
-
-            foreach ($modelPhoneNumber as $phone) {
-                $i++;
-
-                $run = CampaignRun::model()->findByPk((int) $run->id);
-                if (! isset($run->id) || ! $run->isDispatchable()) {
-                    break;
-                }
-
-                $name_number = $phone->name;
-                $destination = $phone->number;
-
-                if ($campaign->restrict_phone == 1) {
-                    $modelCampaignRestrictPhone = CampaignRestrictPhone::model()->find('number = :key', [':key' => $destination]);
-
-                    if (isset($modelCampaignRestrictPhone->id)) {
-                        $phone->status = 4;
-                        $phone->save();
-                        if ($this->debug >= 1) {
-                            echo "NUMBER " . $destination . "WAS BLOCKED\n\n\n";
+                try {
+                    $delay = $q->locked(function () use ($q,$id,$config) {
+                        $c = Campaign::model()->findByPk($id);
+                        if (!$c || !CampaignQueue::open($c,time())) {
+                            return 0;
                         }
-
-                        continue;
+                        $run = $q->start($c,true);
+                        if (!$run) {
+                            return 0;
+                        }
+                        try {
+                            return $this->dispatch($q,$c,$run,$config);
+                        } catch (Throwable $e) {
+                            $q->sql("UPDATE pkg_campaign_run SET status='paused', paused_at=NOW(),last_error=? WHERE id=?",
+                                $e instanceof DomainException ? $e->getMessage() : 'Dispatch error. Review worker log.', $run);
+                            throw $e;
+                        } finally {
+                            $q->refresh($run);
+                        }
+                    });
+                    if ($delay > 0) {
+                        $busy = true;
+                        $next[$id] = microtime(true) + $delay;
                     }
+                } catch (Throwable $e) {
+                    error_log("Campaign $id: " . $e->getMessage());
                 }
-
-                if ($phone->try > 1) {
-                    $phone->status = 0;
-                    $phone->save();
-                    if ($this->debug >= 1) {
-                        echo "DISABLE NUMBER  " . $destination . " AFTER TWO TRYING\n\n\n";
-                    }
-
-                    continue;
-                }
-
-                if (! strlen($destination)) {
-                    $phone->status = 0;
-                    $phone->save();
-                    if ($this->debug >= 1) {
-                        echo "DISABLE NUMBER  id =" . $phone->id . " NO DESTINATION \n\n\n";
-                    }
-                    continue;
-                }
-
-                $destination = Portabilidade::getDestination($destination, $id_plan);
-
-                $searchTariff = Plan::model()->searchTariff($id_plan, $destination);
-
-                if (! isset($searchTariff[1][0])) {
-                    $phone->status = 0;
-                    $phone->save();
-                    if ($this->debug >= 1) {
-                        echo " NO FOUND RATE TO CALL " . $username . "  DESTINATION $destination \n\n";
-                    }
-
-                    continue;
-                }
-
-                $searchTariff = $searchTariff[1];
-
-                if ($searchTariff[0]['trunk_group_type'] == 1) {
-                    $sql = "SELECT * FROM pkg_trunk_group_trunk WHERE id_trunk_group = " . $searchTariff[0]['id_trunk_group'] . " ORDER BY id ASC";
-                } else if ($searchTariff[0]['trunk_group_type'] == 2) {
-                    $sql = "SELECT * FROM pkg_trunk_group_trunk WHERE id_trunk_group = " . $searchTariff[0]['id_trunk_group'] . " ORDER BY RAND() ";
-                } else if ($searchTariff[0]['trunk_group_type'] == 3) {
-                    $sql = "SELECT *, (SELECT buyrate FROM pkg_rate_provider WHERE id_provider = tr.id_provider AND id_prefix = " . $searchTariff[0]['id_prefix'] . " LIMIT 1) AS buyrate  FROM pkg_trunk_group_trunk t  JOIN pkg_trunk tr ON t.id_trunk = tr.id WHERE id_trunk_group = " . $searchTariff[0]['id_trunk_group'] . " ORDER BY buyrate IS NULL , buyrate ";
-                }
-                $modelTrunkGroupTrunk = TrunkGroupTrunk::model()->findAllBySql($sql);
-
-                foreach ($modelTrunkGroupTrunk as $key => $trunk) {
-                    $modelTrunk = Trunk::model()->findByPk((int) $trunk->id_trunk);
-                    if ($modelTrunk->status == 0 || $phone->try > 0) {
-                        continue;
-                    }
-                    $idTrunk      = $modelTrunk->id;
-                    $trunkcode    = $modelTrunk->trunkcode;
-                    $trunkprefix  = $modelTrunk->trunkprefix;
-                    $removeprefix = $modelTrunk->removeprefix;
-                    $providertech = $modelTrunk->providertech;
-                    break;
-                }
-
-                if (! isset($idTrunk) || $idTrunk < 1) {
-                    continue;
-                }
-
-                if (substr($destination, 0, 4) == '1111') {
-                    $destination = str_replace(substr($destination, 0, 7), '', $destination);
-                }
-
-                $extension = $destination;
-
-                //retiro e adiciono os prefixos do tronco
-                if (strncmp($destination, $removeprefix, strlen($removeprefix)) == 0 || substr(strtoupper($removeprefix), 0, 1) == 'X') {
-                    $destination = substr($destination, strlen($removeprefix));
-                }
-
-                $destination = $trunkprefix . $destination;
-
-                if (file_exists(dirname(__FILE__) . '/MassiveCallBeforeDial.php')) {
-                    include dirname(__FILE__) . '/MassiveCallBeforeDial.php';
-                }
-
-                $dialstr = "$providertech/$destination@$trunkcode";
-
-                $attempt = (int) $phone->try + 1;
-                $phone->status = 2;
-                $phone->try = $attempt;
-                $phone->save(false);
-
-                $call = AsteriskAccess::buildCallFile([
-                    'Channel'   => $dialstr,
-                    'Callerid'  => $campaign->callerid,
-                    'Account'   => 'MC!' . $campaign->name . '!' . $phone->id,
-                    'Context'   => 'billing',
-                    'Extension' => $extension,
-                    'Priority'  => 1,
-                ], [
-                    'CALLED'           => $extension,
-                    'USERNAME'         => $username,
-                    'IDUSER'           => $id_user,
-                    'PHONENUMBER_ID'   => $phone->id,
-                    'PHONENUMBER_CITY' => (string) $phone->city,
-                    'CAMPAIGN_ID'      => $campaign->id,
-                    'CAMPAIGN_RUN_ID'  => (int) $run->id,
-                    'RATE_ID'          => $searchTariff[0]['id_rate'],
-                    'TRUNK_ID'         => $idTrunk,
-                    'AGENT_ID'         => $id_agent,
-                    'AGENT_ID_PLAN'    => $id_plan_agent,
-                    'SIPDOMAIN'        => $config['global']['ip_servers'],
-                ]);
-
-                if ($this->debug > 1) {
-                    echo $call . "\n\n";
-                }
-                $reportValues .= '(' . $campaign->id . ', ' . $phone->id . ', ' . $id_user . ', ' . $idTrunk . ' , ' . time() . '),';
-
-                AsteriskAccess::generateCallFile($call, $sleepNext);
-                $callsQueued++;
-
-                if ($campaign->frequency <= 60) {
-                    $sleepNext += $sleep;
-                } else {
-                    //a cada multiplo do resultado, passo para o proximo segundo
-                    if (($i % $sleep) == 0) {
-                        $sleepNext += 1;
-                    }
-                }
-                $ids[] = $phone->id;
             }
-            if (strlen($reportValues)) {
-                CampaignReport::insertReport(substr($reportValues, 0, -1), (int) $run->id);
+            if ($busy) {
+                usleep(250000);
             }
-            $run->queued_count = (int) $run->queued_count + $callsQueued;
-            $run->active_count = (int) $run->active_count + $callsQueued;
-            $run->save(false);
-            echo Yii::t(
-                'zii',
-                'Campaign "{campaign}" was processed. Calls queued: {count}.',
-                [
-                    '{campaign}' => $campaign->name,
-                    '{count}'    => $callsQueued,
-                ]
-            ) . "\n\n";
+        } while ($busy && time() < $end);
+    }
+
+    private function dispatch($q,$campaign,$run,$config)
+    {
+        $user = $campaign->idUser;
+        $id_user = (int)$campaign->id_user;
+
+        if (!$user || (int)$user->active !== 1 || !UserCreditManager::checkGlobalCredit($id_user)) {
+            throw new DomainException('Account inactive or insufficient credit.');
+        }
+        $id_plan = (int)($campaign->id_plan ?: $user->id_plan);
+        $id_agent = (int)$user->id_user;
+        $id_plan_agent = 0;
+        if ($id_agent > 1) {
+            $id_plan_agent = $id_plan;
+            $id_plan = (int)User::model()->findByPk($id_agent)->id_plan;
+        }
+        $frequency = (int)$campaign->frequency;
+        $limit = (int)($config['global']['campaign_user_limit'] ?? 0);
+        $cap = (int)$campaign->max_frequency;
+        $frequency = min($frequency,$cap > 0 ? $cap : $frequency,$limit > 0 ? $limit : $frequency);
+        if ((int)$campaign->enable_max_call === 1 && $campaign->secondusedreal <= 0) {
+            throw new DomainException('Campaign completion limit reached.');
+        }
+        $q->sql("UPDATE pkg_campaign_run SET status='running',last_error='' WHERE id=? AND status='queued'", $run);
+        $stats = $q->sql("SELECT COUNT(*) perUser,SUM(run_id=?) perRun,
+            SUM(dispatched>NOW()-INTERVAL 1 SECOND) cps,MAX(IF(run_id=?,UNIX_TIMESTAMP(dispatched),0)) latest
+            FROM pkg_campaign_run_contact WHERE user_id=? AND dispatched>NOW()-INTERVAL 60 SECOND", $run,$run,$id_user)->fetch(PDO::FETCH_OBJ);
+        if ($stats->perRun >= $frequency || ($limit > 0 && $stats->perUser >= $limit)) {
+            return 0;
+        }
+        if ($stats->latest && $frequency <= 60 && time() < $stats->latest + 60/$frequency) {
+            return 1;
+        }
+        if ($user->cpslimit > 0 && $stats->cps >= $user->cpslimit) {
+            return 1;
+        }
+        $calls = $q->sql("SELECT COUNT(*) FROM pkg_call_online WHERE id_user=?", $id_user)->fetchColumn()
+            + $q->sql("SELECT COUNT(*) FROM pkg_campaign_run_contact WHERE user_id=? AND state='active'", $id_user)->fetchColumn();
+        if ($user->calllimit > 0 && $calls >= $user->calllimit) {
+            return 0;
+        }
+        $job = $q->next($run,$campaign->id);
+        if (!$job) {
+            return 0;
+        }
+        $phone = PhoneNumber::model()->findByPk($job->phone_id);
+        $destination = Portabilidade::getDestination($job->destination, $id_plan);
+        $rates = Plan::model()->searchTariff($id_plan, $destination);
+        $rate = $rates[1][0] ?? null;
+        if (!$rate) {
+            $q->sql("UPDATE pkg_campaign_run_contact SET state='failed' WHERE id=?", $job->id);
+            return 1;
+        }
+        $order = [1=>'g.id',2=>'RAND()',3=>'price IS NULL,price'][(int)$rate['trunk_group_type']] ?? 'g.id';
+        $trunk = $q->sql("SELECT t.*,(SELECT buyrate FROM pkg_rate_provider WHERE id_provider=t.id_provider
+            AND id_prefix=? LIMIT 1) price FROM pkg_trunk_group_trunk g JOIN pkg_trunk t ON t.id=g.id_trunk
+            WHERE g.id_trunk_group=? AND t.status=1 ORDER BY $order LIMIT 1",
+            $rate['id_prefix'],$rate['id_trunk_group'])->fetch(PDO::FETCH_OBJ);
+        if (!$trunk) {
+            throw new DomainException('No active trunk for this route.');
+        }
+        if (substr($destination,0,4)==='1111') {
+            $destination = substr($destination,7);
+        }
+        $extension = $destination;
+        $remove = (string)$trunk->removeprefix;
+        if (stripos($remove,'X') === 0 || strpos($destination,$remove) === 0) {
+            $destination = substr($destination,strlen($remove));
+        }
+        $destination = $trunk->trunkprefix . $destination;
+        if (file_exists(__DIR__.'/MassiveCallBeforeDial.php')) {
+            include __DIR__.'/MassiveCallBeforeDial.php';
+        }
+        $token = bin2hex(random_bytes(12));
+        $call = AsteriskAccess::buildCallFile([
+            'Channel'=>"$trunk->providertech/$destination@$trunk->trunkcode",
+            'Callerid'=>$campaign->callerid,'Account'=>'MC!'.$campaign->name.'!'.$phone->id,
+            'Context'=>'billing','Extension'=>$extension,'Priority'=>1,'Archive'=>'yes','MaxRetries'=>0
+        ],[
+            'CALLED'=>$extension,'USERNAME'=>$user->username,'IDUSER'=>$id_user,
+            'PHONENUMBER_ID'=>$phone->id,'PHONENUMBER_CITY'=>(string)$phone->city,
+            'CAMPAIGN_ID'=>$campaign->id,'CAMPAIGN_RUN_ID'=>$run,'VOICE_TOKEN'=>$token,
+            'RATE_ID'=>$rate['id_rate'],'TRUNK_ID'=>$trunk->id,'AGENT_ID'=>$id_agent,
+            'AGENT_ID_PLAN'=>$id_plan_agent,'SIPDOMAIN'=>$config['global']['ip_servers']
+        ]);
+        // Persist the claim before handing anything to Asterisk. Never replay an ambiguous handoff.
+        $claim = $q->sql("UPDATE pkg_campaign_run_contact SET state='active',attempts=attempts+1,dispatched=NOW(),
+            token=? WHERE id=? AND state='pending'",
+            $token,$job->id);
+        if ($claim->rowCount() !== 1) {
+            return 0;
+        }
+        $q->sql("INSERT INTO pkg_campaign_report(id_campaign,id_phonenumber,id_user,id_trunk,unix_timestamp,id_campaign_run)
+            VALUES(?,?,?,?,UNIX_TIMESTAMP(),?)",$campaign->id,$phone->id,$id_user,$trunk->id,$run);
+        $file = AsteriskAccess::generateCallFile($call,0);
+        $q->sql('UPDATE pkg_campaign_run_contact SET spool=? WHERE token=?',$file,$token);
+        return 60/$frequency;
+    }
+
+    private function reconcile($q)
+    {
+        foreach ($q->sql("SELECT DISTINCT r.id FROM pkg_campaign_run r JOIN pkg_campaign_run_contact j ON j.run_id=r.id
+            WHERE r.active_count>0 AND j.state='answered'")->fetchAll(PDO::FETCH_COLUMN) as $run) {
+            $q->refresh($run);
+        }
+        // A worker may have crashed after the claim but before persisting the file name.
+        // Hold the run for reconciliation. An unknown outcome is never safe to retry.
+        $q->sql("UPDATE pkg_campaign_run r JOIN pkg_campaign_run_contact j ON j.run_id=r.id
+            SET r.status='paused', r.paused_at=NOW(), r.last_error='Unknown dispatch outcome. Review Asterisk before resuming.'
+            WHERE r.status IN ('running','queued') AND j.state='active' AND j.spool IS NULL
+            AND j.dispatched < NOW()-INTERVAL 1 MINUTE");
+        $rows = $q->sql("SELECT j.id,j.token,j.spool,j.run_id,UNIX_TIMESTAMP(j.dispatched) started FROM pkg_campaign_run_contact j
+            WHERE state='active' AND spool IS NOT NULL")->fetchAll(PDO::FETCH_OBJ);
+        foreach ($rows as $row) {
+            $path = '/var/spool/asterisk/outgoing_done/'.basename($row->spool);
+            $data = is_readable($path) ? file_get_contents($path) : false;
+            if ($data && strpos($data,'VOICE_TOKEN='.$row->token) !== false && preg_match('/^Status: (Expired|Failed)\s*$/mi',$data)) {
+                $q->failed($row->token);
+            } elseif (time() - $row->started > 7200) {
+                $q->sql("UPDATE pkg_campaign_run SET status='paused',paused_at=NOW(),last_error='Missing call result. Review Asterisk.'
+                    WHERE id=? AND status='running'", $row->run_id);
+            }
         }
     }
 }

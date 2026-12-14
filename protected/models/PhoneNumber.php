@@ -53,6 +53,7 @@ class PhoneNumber extends Model
     public function rules()
     {
         $rules = [
+            ['voice_consent','in','range'=>[0,1,2]],
             ['id_phonebook, status, try', 'numerical', 'integerOnly' => true],
             ['name, city', 'length', 'max' => 40],
             ['number', 'length', 'max' => 30],

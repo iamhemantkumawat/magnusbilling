@@ -38,6 +38,10 @@ Ext.define('MBilling.view.campaignDashboard.Controller', {
                 params: {id: selected.get('id')},
                 scope: me,
                 callback: function () { me.list.store.load(); },
+                failure: function (response) {
+                    var result = Ext.decode(response.responseText, true) || {};
+                    Ext.ux.Alert.alert(me.titleError, result[me.nameMsgRequest] || 'Campaign request failed.', 'error');
+                },
                 success: function (response) {
                     response = Ext.decode(response.responseText);
                     Ext.ux.Alert.alert(
@@ -60,6 +64,10 @@ Ext.define('MBilling.view.campaignDashboard.Controller', {
             params: {id_run: runId},
             scope: me,
             callback: function () { me.list.store.load(); },
+            failure: function (response) {
+                var result = Ext.decode(response.responseText, true) || {};
+                Ext.ux.Alert.alert(me.titleError, result[me.nameMsgRequest] || 'Campaign request failed.', 'error');
+            },
             success: function (response) {
                 response = Ext.decode(response.responseText);
                 Ext.ux.Alert.alert(

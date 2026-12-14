@@ -336,6 +336,9 @@ DROP TABLE IF EXISTS `pkg_campaign`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `pkg_campaign` (
+  `voice_mode` VARCHAR(12) NOT NULL DEFAULT 'scheduled',
+  `voice_retries` INT NOT NULL DEFAULT 0,
+  `voice_interval` INT NOT NULL DEFAULT 15,
   `id` int NOT NULL AUTO_INCREMENT,
   `id_user` int NOT NULL,
   `id_plan` int DEFAULT NULL,
@@ -565,7 +568,17 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `pkg_campaign_run`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE IF NOT EXISTS pkg_campaign_run_contact (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY, run_id BIGINT NOT NULL, user_id INT NOT NULL,
+ phone_id INT NOT NULL, destination VARCHAR(20) NOT NULL, state VARCHAR(16) NOT NULL DEFAULT 'pending',
+ attempts INT NOT NULL DEFAULT 0, due DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ dispatched DATETIME NULL, token VARCHAR(30) NULL, spool VARCHAR(80) NULL,
+
+ UNIQUE KEY run_number(run_id,destination), UNIQUE KEY attempt_token(token),
+ KEY pending(run_id,state,due), KEY capacity(user_id,state), KEY archive(state,dispatched)
+) ENGINE=InnoDB;
 CREATE TABLE `pkg_campaign_run` (
+  `remaining_count` INT NOT NULL DEFAULT 0,
   `id` bigint NOT NULL AUTO_INCREMENT,
   `id_campaign` int NOT NULL,
   `id_user` int NOT NULL,
@@ -2154,6 +2167,7 @@ DROP TABLE IF EXISTS `pkg_phonenumber`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `pkg_phonenumber` (
+  `voice_consent` TINYINT NOT NULL DEFAULT 0,
   `id` int NOT NULL AUTO_INCREMENT,
   `id_phonebook` int NOT NULL,
   `number` varchar(30) NOT NULL,

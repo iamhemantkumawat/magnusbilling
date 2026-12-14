@@ -78,6 +78,39 @@ Ext.define('MBilling.view.campaign.Form', {
                     name: 'status',
                     fieldLabel: t('Status')
                 }, {
+                    xtype: 'combo', name: 'voice_mode', fieldLabel: 'Voice schedule',
+                    editable: false, queryMode: 'local', forceSelection: true, value: 'manual',
+                    store: [['manual','Manual'],['always','Always'],['scheduled','Scheduled']],
+                    listeners: {
+                        change: function (field, value) {
+                            var type = me.down('[name=type]'),
+                                voice = !type || type.getValue() == null || Number(type.getValue()) === 1;
+                            value = voice ? value : 'scheduled';
+                            field.setVisible(voice);
+                            Ext.Array.each(['voice_retries','voice_interval'], function (key) {
+                                var item = me.down('[name=' + key + ']');
+                                if (item) { item.setVisible(voice); }
+                            });
+                            var auto = me.down('[name=auto_reprocess]');
+                            if (auto) { auto.setVisible(!voice); auto.allowBlank = voice; }
+                            Ext.Array.each(['startingdate','expirationdate','daily_start_time','daily_stop_time',
+                                'monday','tuesday','wednesday','thursday','friday','saturday','sunday'], function (key) {
+                                var input = me.down('[name=' + key + ']');
+                                if (input) {
+                                    input.setVisible(value === 'scheduled');
+                                    input.allowBlank = value !== 'scheduled';
+                                }
+                            });
+                        },
+                        afterrender: function (field) { field.fireEvent('change', field, field.getValue()); }
+                    }
+                }, {
+                    xtype: 'numberfield', name: 'voice_retries', fieldLabel: 'Max retries',
+                    value: 0, minValue: 0, maxValue: 5, allowDecimals: false
+                }, {
+                    xtype: 'numberfield', name: 'voice_interval', fieldLabel: 'Retry after (min)',
+                    value: 15, minValue: 1, maxValue: 1440, allowDecimals: false
+                }, {
                     xtype: 'datetimefield',
                     name: 'startingdate',
                     fieldLabel: t('Starting date'),
@@ -92,6 +125,12 @@ Ext.define('MBilling.view.campaign.Form', {
                 }, {
                     xtype: 'campaigntypefullcombo',
                     name: 'type',
+                    listeners: {
+                        change: function () {
+                            var mode = me.down('[name=voice_mode]');
+                            if (mode) { mode.fireEvent('change', mode, mode.getValue()); }
+                        }
+                    },
                     fieldLabel: t('Type')
                 }, {
                     xtype: 'uploadfield',

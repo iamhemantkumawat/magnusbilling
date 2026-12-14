@@ -48,6 +48,10 @@ Ext.define('MBilling.view.phoneNumber.Form', {
             fieldLabel: t('Email'),
             allowBlank: true
         }, {
+            xtype: 'combo', name: 'voice_consent', fieldLabel: 'Voice consent',
+            editable: false, queryMode: 'local', forceSelection: true, value: 0,
+            store: [[0,'Unknown'],[1,'Consented'],[2,'Opted out']]
+        }, {
             xtype: 'statuscombo',
             name: 'status',
             fieldLabel: t('Status'),

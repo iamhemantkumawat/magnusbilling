@@ -851,6 +851,30 @@ class UpdateMysqlCommand extends CConsoleCommand
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3"
         );
 
+        $this->executeDB("CREATE TABLE IF NOT EXISTS pkg_campaign_run_contact (
+ id BIGINT AUTO_INCREMENT PRIMARY KEY, run_id BIGINT NOT NULL, user_id INT NOT NULL,
+ phone_id INT NOT NULL, destination VARCHAR(20) NOT NULL, state VARCHAR(16) NOT NULL DEFAULT 'pending',
+ attempts INT NOT NULL DEFAULT 0, due DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ dispatched DATETIME NULL, token VARCHAR(30) NULL, spool VARCHAR(80) NULL,
+
+ UNIQUE KEY run_number(run_id,destination), UNIQUE KEY attempt_token(token),
+ KEY pending(run_id,state,due), KEY capacity(user_id,state), KEY archive(state,dispatched)
+) ENGINE=InnoDB");
+        if (!$this->columnExists('pkg_campaign', 'voice_mode')) {
+            $this->executeDB("ALTER TABLE pkg_campaign ADD voice_mode VARCHAR(12) NOT NULL DEFAULT 'scheduled'");
+        }
+        if (!$this->columnExists('pkg_campaign', 'voice_retries')) {
+            $this->executeDB("ALTER TABLE pkg_campaign ADD voice_retries INT NOT NULL DEFAULT 0");
+        }
+        if (!$this->columnExists('pkg_campaign', 'voice_interval')) {
+            $this->executeDB("ALTER TABLE pkg_campaign ADD voice_interval INT NOT NULL DEFAULT 15");
+        }
+        if (!$this->columnExists('pkg_campaign_run', 'remaining_count')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run ADD remaining_count INT NOT NULL DEFAULT 0");
+        }
+        if (!$this->columnExists('pkg_phonenumber', 'voice_consent')) {
+            $this->executeDB("ALTER TABLE pkg_phonenumber ADD voice_consent TINYINT NOT NULL DEFAULT 0");
+        }
         foreach (['pkg_campaign_report', 'pkg_cdr', 'pkg_cdr_failed'] as $table) {
             if (! $this->columnExists($table, 'id_campaign_run')) {
                 $this->executeDB(

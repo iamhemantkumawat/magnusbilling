@@ -121,19 +121,14 @@ class CampaignDashBoardController extends Controller
             $attributes[$i]['runAnswered'] = 0;
             $attributes[$i]['runFailed'] = 0;
             if (isset($run->id)) {
-                $runId = (int) $run->id;
-                $attributes[$i]['runQueued'] = (int) CampaignReport::model()->count(
-                    'id_campaign_run = :run',
-                    [':run' => $runId]
-                );
-                $attributes[$i]['runAnswered'] = (int) Call::model()->count(
-                    'id_campaign_run = :run',
-                    [':run' => $runId]
-                );
-                $attributes[$i]['runFailed'] = (int) CallFailed::model()->count(
-                    'id_campaign_run = :run',
-                    [':run' => $runId]
-                );
+                $attributes[$i]['callsTotalNumbers'] = (int)$run->total_numbers;
+                $attributes[$i]['runQueued'] = (int)$run->queued_count;
+                $attributes[$i]['runAnswered'] = (int)$run->answered_count;
+                $attributes[$i]['runFailed'] = (int)$run->failed_count;
+                $attributes[$i]['callsRemaningToDial'] = (int)$run->remaining_count;
+                $attributes[$i]['runProgress'] = $run->total_numbers
+                    ? floor(100 * ($run->total_numbers - $run->remaining_count) / $run->total_numbers) : 0;
+                $attributes[$i]['runError'] = $run->last_error;
             }
 
         }

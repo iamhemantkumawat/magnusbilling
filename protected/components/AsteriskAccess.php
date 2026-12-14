@@ -692,6 +692,7 @@ class AsteriskAccess
             if (! rename($temporaryFile, $finalFile)) {
                 throw new RuntimeException('Unable to publish Asterisk call file');
             }
+            return basename($finalFile);
         } catch (Exception $exception) {
             if (is_resource($fp)) {
                 fclose($fp);

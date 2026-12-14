@@ -52,6 +52,10 @@ class CampaignController extends Controller
 
     public function beforeSave($values)
     {
+        if (in_array($values['voice_mode'] ?? '', ['manual','always'], true) && (int)($values['type'] ?? 1) === 1) {
+            $values['startingdate'] = date('Y-m-d 00:00:00');
+            $values['expirationdate'] = '2037-12-31 23:59:59';
+        }
 
         if (
             isset($values['type']) && (int) $values['type'] === 2 &&
@@ -357,7 +361,10 @@ class CampaignController extends Controller
             return;
         }
 
-        $this->dispatchCampaign($campaign, false);
+        $ready = CampaignQueue::open($campaign, time());
+        $this->campaignResponse($ready, $ready
+            ? 'Schedule and frequency are valid. No voice calls were queued.'
+            : 'Check voice type, status, frequency and schedule. No calls were queued.');
     }
 
     public function actionStartCampaign()
@@ -372,7 +379,7 @@ class CampaignController extends Controller
             return;
         }
 
-        $this->dispatchCampaign($campaign, true);
+        $this->dispatchCampaign($campaign);
     }
 
     public function actionPauseCampaign()
@@ -408,48 +415,22 @@ class CampaignController extends Controller
         ]);
     }
 
-    protected function dispatchCampaign($campaign, $manual)
+    protected function dispatchCampaign($campaign)
     {
         if ((int) $campaign->type !== 1) {
             $this->campaignResponse(false, Yii::t('zii', 'Only voice campaigns can be started from this control.'), 400);
             return;
         }
 
-        $activeRun = CampaignRun::model()->find(
-            'id_campaign = :campaign AND status IN (\'queued\', \'running\', \'paused\')',
-            [':campaign' => (int) $campaign->id]
-        );
-        if (isset($activeRun->id)) {
-            $this->campaignResponse(false, Yii::t('zii', 'This campaign already has an active run.'), 409, $activeRun);
-            return;
+        $queue = new CampaignQueue(Yii::app()->db->getPdoInstance());
+        try {
+            $id = $queue->locked(function () use ($queue, $campaign) {
+                return $queue->start($campaign);
+            });
+            $this->campaignResponse(true, 'Queued for the next scheduler tick.', 200, CampaignRun::model()->findByPk($id));
+        } catch (DomainException $e) {
+            $this->campaignResponse(false, $e->getMessage(), 409);
         }
-
-        $run = CampaignRun::createForCampaign($campaign, 'queued');
-        Yii::import('application.commands.MassiveCallCommand');
-
-        ob_start();
-        $command = new MassiveCallCommand('massivecall', new CConsoleCommandRunner());
-        $args    = [$campaign->id, $run->id];
-        if ($manual) {
-            $args[] = 'manual';
-        }
-        $result   = $command->run($args);
-        $message  = trim(ob_get_clean());
-        $exitCode = is_int($result) ? $result : 0;
-
-        if ($exitCode !== 0) {
-            $run->status = 'failed';
-            $run->last_error = $message;
-            $run->completed_at = date('Y-m-d H:i:s');
-            $run->save(false);
-        }
-
-        $this->campaignResponse(
-            $exitCode === 0,
-            $message !== '' ? $message : Yii::t('zii', 'Campaign run started.'),
-            $exitCode === 0 ? 200 : 400,
-            $run
-        );
     }
 
     protected function updateCampaignRunStatus($status)
@@ -464,24 +445,16 @@ class CampaignController extends Controller
             return;
         }
 
-        $allowed = [
-            'paused'  => ['queued', 'running'],
-            'running' => ['paused'],
-            'stopped' => ['queued', 'running', 'paused'],
-        ];
-        if (! in_array($run->status, $allowed[$status], true)) {
-            $this->campaignResponse(false, Yii::t('zii', 'The campaign run cannot change from its current state.'), 409, $run);
+        $queue = new CampaignQueue(Yii::app()->db->getPdoInstance());
+        $updated = $queue->locked(function () use ($queue, $run, $status) {
+            return $queue->transition($run->id, $status);
+        });
+        $run->refresh();
+        if (!$updated) {
+            $this->campaignResponse(false, 'Run changed. Refresh the dashboard.', 409);
             return;
         }
 
-        $run->status = $status;
-        if ($status === 'paused') {
-            $run->paused_at = date('Y-m-d H:i:s');
-        } elseif ($status === 'stopped') {
-            $run->stopped_at = date('Y-m-d H:i:s');
-            $run->completed_at = date('Y-m-d H:i:s');
-        }
-        $run->save(false);
         $this->campaignResponse(true, Yii::t('zii', 'Campaign run updated.'), 200, $run);
     }
 
