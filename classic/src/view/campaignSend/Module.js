@@ -6,13 +6,12 @@
  */
 Ext.define('MBilling.view.campaignSend.Module', {
     extend: 'Ext.form.Panel',
-    requires: ['MBilling.view.campaignDashboard.RunMonitor'],
     alias: 'widget.campaignsendmodule',
     controller: 'campaignsend',
     resizable: false,
     autoShow: true,
     header: false,
-    requires: ['MBilling.view.campaign.Combo', 'MBilling.view.phoneBook.Combo'],
+    requires: ['MBilling.view.campaignDashboard.RunMonitor', 'MBilling.view.campaign.Combo', 'MBilling.view.phoneBook.Combo'],
     tbar: [{text: 'Run saved voice campaign', handler: function () {
         var win = Ext.create('Ext.window.Window', {
             title: 'Use a different phonebook for this run', modal: true, width: 480,

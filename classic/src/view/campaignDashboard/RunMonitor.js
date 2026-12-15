@@ -1,6 +1,31 @@
 Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
     singleton: true,
     open: function (campaign, run) {
+        var main = Ext.ComponentQuery.query('main')[0], target;
+        if (main) Ext.each(main.query('treepanel'), function (tree) {
+            var store = tree.getStore();
+            target = store && store.getNodeById && store.getNodeById('children-campaigndashboard');
+            if (target) return false;
+        });
+        if (!target) return Ext.Msg.alert('Campaign started', 'Open Campaigns Dashboard to see run progress.');
+        main.getController().createTabStandard(null, target);
+        var list = main.down('campaigndashboardlist');
+        if (!list) return;
+        function selectRun() {
+            if (list.destroyed) return;
+            var row = list.store.getById(Number(campaign));
+            if (row) {
+                list.getSelectionModel().select(row, false, true);
+                list.showReport('all', row, run);
+            } else {
+                Ext.Msg.alert('Campaign started', 'Find your campaign in the dashboard to see run progress.');
+            }
+        }
+        if (list.store.isLoading()) list.mon(list.store, 'load', selectRun, list, {single: true});
+        else list.store.load({callback: selectRun});
+    },
+    attach: function (module) {
+        var campaign, run;
         var win, timer, version = 0, pending = 0, history = 0, page = 0, mode = 'all';
         function grid(id, columns, size) {
             return {
@@ -29,8 +54,10 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
                     if (win.destroyed || token !== version) return;
                     var data = ok && Ext.decode(response.responseText, true), panel = win.down('#' + id);
                     if (!data || !data.success || !Ext.isArray(data.rows)) {
-                        win.close();
-                        return Ext.Msg.alert('Campaign', 'Unable to load this report. Check access and try again.');
+                        panel.getStore().removeAll();
+                        win.down('#contacts').getStore().removeAll();
+                        panel.down('#page').setText('Report unavailable');
+                        return;
                     }
                     panel.getStore().loadData(data.rows);
                     panel.down('#prev').setDisabled(index === 0);
@@ -40,11 +67,13 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
                 }});
         }
         function refresh(clear) {
+            if (!campaign || win.destroyed) return;
             if (clear) win.down('#contacts').getStore().removeAll();
             var token = ++version;
             request('runs','runHistory',{id: campaign, offset: history * 25}, history, token, function (panel) {
                 var store = panel.getStore(), row = store.findRecord('id', String(run), 0, false, true, true) || store.first();
                 if (!row) {
+                    win.down('#contacts').getStore().removeAll();
                     win.down('#contacts').setTitle('No runs yet');
                     return;
                 }
@@ -60,7 +89,8 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
             ['failed_attempts','Failed attempts',130],['failed_count','Final failures',115],
             ['remaining_count','Remaining'],['responses','Key responses',125],['routed','Route attempts',135],
             ['voice_spent','Total sell',125],['retry_count','Retries']
-        ], 240);
+        ], '45%');
+        runs.minHeight = 126;
         runs.title = 'Run history · Select a row to inspect contacts';
         runs.listeners = {itemclick: function (g, row) {
             run = row.get('id'); page = 0; refresh(true);
@@ -70,19 +100,40 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
             ['attempts','Attempts'],['digits','Keys pressed',130],['route_type','Route'],
             ['route_id','Target ID'],['route_result','Route status',165]
         ]);
+        contacts.minHeight = 155;
+        contacts.title = 'Contact details';
         contacts.tbar = [{xtype: 'combo', fieldLabel: 'Show', labelWidth: 45, width: 265,
             editable: false, queryMode: 'local', value: 'all', valueField: 'field1', displayField: 'field2',
             store: [['all','All contacts'],['active','In flight'],['pending','Pending'],['answered','Answered'],
                 ['failed','Final failures'],['responses','Key responses'],['routes','Route attempts']],
             listeners: {select: function (box) { mode = box.getValue(); page = 0; refresh(true); }}},
             '->', {xtype: 'tbtext', text: 'Routing does not confirm pickup · Refreshes every 5 seconds'}];
-        win = Ext.create('Ext.window.Window', {
-            title: 'Campaign ' + Number(campaign) + ' · Run reports', layout: 'border', maximizable: true,
-            width: Math.min(1500, Ext.Element.getViewportWidth()), height: Math.min(780, Ext.Element.getViewportHeight()),
-            items: [runs, contacts], listeners: {destroy: function () { clearInterval(timer); version++; }}
+        win = module.add({
+            xtype: 'container', region: 'south', split: true, height: '65%', minHeight: 295,
+            layout: 'border', items: [runs, contacts],
+            listeners: {destroy: function () { clearInterval(timer); version++; }}
         });
-        win.show();
-        refresh(true);
-        timer = setInterval(function () { if (!pending && !win.destroyed && !win.hidden) refresh(false); }, 5000);
+        win.inspect = function (row, selectedRun, filter) {
+            version++;
+            campaign = win.campaignId = row && row.getId();
+            run = selectedRun || (row && row.get('runId'));
+            mode = filter || 'all';
+            history = page = 0;
+            win.down('combo').setValue(mode);
+            win.down('#runs').setTitle(row ? 'Run history · ' + Ext.String.htmlEncode(row.get('name')) : 'Select a campaign');
+            win.down('#contacts').setTitle('Contact details');
+            Ext.each(['runs','contacts'], function (id) {
+                var grid = win.down('#' + id);
+                grid.getStore().removeAll();
+                grid.down('#prev').disable();
+                grid.down('#more').disable();
+                grid.down('#page').setText('');
+            });
+            refresh(true);
+        };
+        timer = setInterval(function () {
+            if (!pending && !win.destroyed && win.isVisible(true)) refresh(false);
+        }, 5000);
+        return win;
     }
 });

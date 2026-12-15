@@ -26,6 +26,7 @@ Ext.define('MBilling.view.campaignDashboard.List', {
     fieldSearch: 'name',
     initComponent: function() {
         var me = this;
+        me.selModel = {mode: 'SINGLE', allowDeselect: false};
         me.buttonCsv = false;
         me.allowPrint = false;
         me.allowCreate = false;
@@ -34,8 +35,6 @@ Ext.define('MBilling.view.campaignDashboard.List', {
         me.buttonUpdateLot = false;
         me.refreshTime = (localStorage && localStorage.getItem('campaignDashBoardRefresh')) || me.refreshTime;
         me.extraButtons = [{
-            text: 'Run reports', handler: 'onHistory'
-        }, {
             text: 'In flight', handler: 'onLiveDetails'
         }, {
             text: 'Keypresses', handler: 'onKeyDetails'
@@ -155,10 +154,25 @@ Ext.define('MBilling.view.campaignDashboard.List', {
             });
         }, me);
         me.callParent(arguments);
-        me.store.on('load', me.onLoadStore, me);
+        me.mon(me.store, 'load', me.onLoadStore, me);
+        me.on('select', function (sm, row) {
+            if (me.report && me.report.campaignId !== row.getId()) me.showReport('all', row);
+        });
+    },
+    showReport: function (mode, row, run) {
+        row = row || this.getSelectionModel().getSelection()[0];
+        if (this.report) this.report.inspect(row, run, mode);
+    },
+    syncReport: function () {
+        var report = this.report, store = this.store;
+        if (!report || this.destroyed) return;
+        var row = store.getById(report.campaignId) || store.first();
+        if (row) this.getSelectionModel().select(row, false, true);
+        if (!row || report.campaignId !== row.getId()) this.showReport('all', row);
     },
     onLoadStore: function() {
         var me = this;
+        me.syncReport();
         me.onDeactivateModule();
         me.onActivateModule();
     },
@@ -166,6 +180,10 @@ Ext.define('MBilling.view.campaignDashboard.List', {
         var me = this;
         if (Ext.isObject(me.module)) {
             me.module.on('activate', me.onActivateModule, me);
+            me.on('afterrender', function () {
+                me.report = MBilling.view.campaignDashboard.RunMonitor.attach(me.module);
+                me.syncReport();
+            }, me, {single: true});
             me.module.on('deactivate', me.onDeactivateModule, me);
             me.module.on('close', me.onCloseModule, me);
         };
