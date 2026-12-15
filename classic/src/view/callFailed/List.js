@@ -91,9 +91,18 @@ Ext.define('MBilling.view.callFailed.List', {
             hidden: App.user.isClient || App.user.isAgent,
             hideable: !App.user.isClient && !App.user.isAgent
         }, {
+            header: t('Type'), dataIndex: 'sipiax', renderer: Helper.Util.formatCallType, flex: 3
+        }, {
+            header: t('Campaign'), dataIndex: 'idCampaignname', sortable: false, flex: 3,
+            renderer: Ext.String.htmlEncode
+        }, {
+            header: 'Run ID', dataIndex: 'id_campaign_run', flex: 2
+        }, {
             header: t('Status'),
             dataIndex: 'terminatecauseid',
-            renderer: Helper.Util.formatDialStatus,
+            renderer: function (value, meta, record) {
+                return Number(value) === 0 && record.get('id_campaign_run') ? t('Failed') : Helper.Util.formatDialStatus(value);
+            },
             flex: 2,
             filter: {
                 type: 'list',
@@ -114,12 +123,6 @@ Ext.define('MBilling.view.callFailed.List', {
             header: t('SIP code'),
             dataIndex: 'hangupcause',
             flex: 3
-        }, {
-            header: t('Campaign'),
-            dataIndex: 'idCampaignname',
-            flex: 3,
-            hidden: true,
-            hideable: true
         }, {
             header: t('Uniqueid'),
             dataIndex: 'uniqueid',

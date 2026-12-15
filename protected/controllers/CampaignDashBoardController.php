@@ -128,6 +128,8 @@ class CampaignDashBoardController extends Controller
                 $attributes[$i]['callsRemaningToDial'] = (int)$run->remaining_count;
                 $attributes[$i]['runProgress'] = $run->total_numbers
                     ? floor(100 * ($run->total_numbers - $run->remaining_count) / $run->total_numbers) : 0;
+                $attributes[$i]['voiceSpent'] = $run->voice_spent;
+                $attributes[$i]['voiceBudget'] = $run->voice_budget;
                 $attributes[$i]['runError'] = $run->last_error;
             }
 

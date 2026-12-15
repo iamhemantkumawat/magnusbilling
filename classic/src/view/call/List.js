@@ -204,13 +204,14 @@ Ext.define('MBilling.view.call.List', {
             hidden: true
         }, {
             xtype: 'templatecolumn',
-            tpl: '{idCampaignname}',
+            tpl: '{idCampaignname:htmlEncode}',
             header: t('Campaign'),
             dataIndex: 'id_campaign',
             comboFilter: 'campaigncombo',
             flex: 3,
-            hidden: true,
-            hideable: !App.user.isClient
+            hidden: false
+        }, {
+            header: 'Run ID', dataIndex: 'id_campaign_run', flex: 2
         }, {
             xtype: 'templatecolumn',
             tpl: '{idServername}',

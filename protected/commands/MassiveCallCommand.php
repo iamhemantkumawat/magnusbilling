@@ -89,6 +89,11 @@ class MassiveCallCommand extends ConsoleCommand
         if (!$user || (int)$user->active !== 1 || !UserCreditManager::checkGlobalCredit($id_user)) {
             throw new DomainException('Account inactive or insufficient credit.');
         }
+        // A limit stops new dispatches based on settled charges. Never truncate an active call.
+        if ($q->sql("SELECT 1 FROM pkg_campaign_run WHERE id=? AND voice_budget>0
+            AND voice_spent>=voice_budget", $run)->fetchColumn()) {
+            throw new DomainException('Run spending threshold reached. Stop the run to start a new budget.');
+        }
         $sip = $q->origin($id_user,$campaign->voice_sip_id,$campaign->callerid,$run);
         $id_plan = (int)$user->id_plan;
         if ($id_plan < 1) {
@@ -180,8 +185,8 @@ class MassiveCallCommand extends ConsoleCommand
         ]);
         // Persist the claim before handing anything to Asterisk. Never replay an ambiguous handoff.
         $claim = $q->sql("UPDATE pkg_campaign_run_contact SET state='active',attempts=attempts+1,dispatched=NOW(),
-            token=? WHERE id=? AND state='pending'",
-            $token,$job->id);
+            token=?,voice_plan=?,voice_trunk=?,voice_prefix=? WHERE id=? AND state='pending'",
+            $token,$id_plan,$trunk->id,$rate['id_prefix'],$job->id);
         if ($claim->rowCount() !== 1) {
             return 0;
         }

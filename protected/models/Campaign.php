@@ -63,6 +63,7 @@ class Campaign extends Model
     {
         $rules = [
             ['name, id_user', 'required'],
+            ['voice_budget','match','pattern'=>'/^[0-9]{1,12}([.][0-9]{1,6})?$/D'],
             ['voice_sip_id','numerical','integerOnly'=>true,'min'=>0],
             ['voice_mode','in','range'=>['manual','always','scheduled']],
             ['voice_retries','numerical','integerOnly'=>true,'min'=>0,'max'=>5],

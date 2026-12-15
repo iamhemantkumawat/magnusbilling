@@ -20,7 +20,7 @@
  */
 Ext.define('MBilling.model.CampaignDashBoard', {
     extend: 'Ext.data.Model',
-    fields: [{name:'runProgress',type:'int'}, {name:'runError',type:'string'}, {
+    fields: ['voiceSpent','voiceBudget',{name:'runProgress',type:'int'}, {name:'runError',type:'string'}, {
         name: 'id',
         type: 'int'
     }, {

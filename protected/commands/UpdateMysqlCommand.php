@@ -860,6 +860,24 @@ class UpdateMysqlCommand extends CConsoleCommand
  UNIQUE KEY run_number(run_id,destination), UNIQUE KEY attempt_token(token),
  KEY pending(run_id,state,due), KEY capacity(user_id,state), KEY archive(state,dispatched)
 ) ENGINE=InnoDB");
+        if (!$this->columnExists('pkg_campaign', 'voice_budget')) {
+            $this->executeDB("ALTER TABLE pkg_campaign ADD voice_budget DECIMAL(18,6) UNSIGNED NOT NULL DEFAULT 0");
+        }
+        if (!$this->columnExists('pkg_campaign_run', 'voice_budget')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run ADD voice_budget DECIMAL(18,6) UNSIGNED NOT NULL DEFAULT 0");
+        }
+        if (!$this->columnExists('pkg_campaign_run', 'voice_spent')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run ADD voice_spent DECIMAL(18,6) NOT NULL DEFAULT 0");
+        }
+        if (!$this->columnExists('pkg_campaign_run_contact', 'voice_plan')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run_contact ADD voice_plan INT NULL");
+        }
+        if (!$this->columnExists('pkg_campaign_run_contact', 'voice_trunk')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run_contact ADD voice_trunk INT NULL");
+        }
+        if (!$this->columnExists('pkg_campaign_run_contact', 'voice_prefix')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run_contact ADD voice_prefix INT NULL");
+        }
         if (!$this->columnExists('pkg_campaign', 'voice_sip_id')) {
             $this->executeDB("ALTER TABLE pkg_campaign ADD voice_sip_id INT NULL");
         }

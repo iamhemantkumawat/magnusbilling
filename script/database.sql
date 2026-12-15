@@ -336,6 +336,7 @@ DROP TABLE IF EXISTS `pkg_campaign`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `pkg_campaign` (
+  `voice_budget` DECIMAL(18,6) UNSIGNED NOT NULL DEFAULT 0,
   `voice_sip_id` INT NULL,
   `voice_mode` VARCHAR(12) NOT NULL DEFAULT 'scheduled',
   `voice_retries` INT NOT NULL DEFAULT 0,
@@ -570,6 +571,9 @@ DROP TABLE IF EXISTS `pkg_campaign_run`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE IF NOT EXISTS pkg_campaign_run_contact (
+  `voice_plan` INT NULL,
+  `voice_trunk` INT NULL,
+  `voice_prefix` INT NULL,
  id BIGINT AUTO_INCREMENT PRIMARY KEY, run_id BIGINT NOT NULL, user_id INT NOT NULL,
  phone_id INT NOT NULL, destination VARCHAR(20) NOT NULL, state VARCHAR(16) NOT NULL DEFAULT 'pending',
  attempts INT NOT NULL DEFAULT 0, due DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -579,6 +583,8 @@ CREATE TABLE IF NOT EXISTS pkg_campaign_run_contact (
  KEY pending(run_id,state,due), KEY capacity(user_id,state), KEY archive(state,dispatched)
 ) ENGINE=InnoDB;
 CREATE TABLE `pkg_campaign_run` (
+  `voice_budget` DECIMAL(18,6) UNSIGNED NOT NULL DEFAULT 0,
+  `voice_spent` DECIMAL(18,6) NOT NULL DEFAULT 0,
   `voice_sip_id` INT NULL,
   `voice_sip_name` VARCHAR(40) NULL,
   `voice_caller` VARCHAR(21) NULL,

@@ -109,6 +109,11 @@ Ext.define('MBilling.view.campaignDashboard.List', {
             dataIndex: 'callsRemaningToDial',
             flex: 4
         }, {
+            header: 'Spent', dataIndex: 'voiceSpent', flex: 3
+        }, {
+            header: 'Pause at', dataIndex: 'voiceBudget', flex: 3,
+            renderer: function (value) { return Number(value) > 0 ? value : 'Off'; }
+        }, {
             header: 'Progress', dataIndex: 'runProgress', flex: 3,
             renderer: function (v) { return (v || 0) + '%'; }
         }, {

@@ -95,8 +95,8 @@ final class CampaignQueue
         $this->db->beginTransaction();
         try {
             $this->sql("INSERT INTO pkg_campaign_run(id_campaign,id_user,status,started_at,last_error,
-                voice_sip_id,voice_sip_name,voice_caller)
-                VALUES(?,?,'queued',NOW(),'',?,?,?)", $c->id,$c->id_user,$sip->id,$sip->name,$sip->callerid);
+                voice_sip_id,voice_sip_name,voice_caller,voice_budget)
+                VALUES(?,?,'queued',NOW(),'',?,?,?,?)", $c->id,$c->id_user,$sip->id,$sip->name,$sip->callerid,$c->voice_budget);
             $id = (int)$this->db->lastInsertId();
             $this->sql("INSERT INTO pkg_campaign_run_contact(run_id,user_id,phone_id,destination)
                 SELECT ?,?,MIN(p.id),TRIM(LEADING '+' FROM p.number)
@@ -176,11 +176,16 @@ final class CampaignQueue
     {
         $this->db->beginTransaction();
         try {
-            $j = $this->sql("SELECT j.*,r.id_campaign,r.status,c.voice_interval,c.voice_retries
+            $j = $this->sql("SELECT j.*,r.id_campaign,r.status,r.voice_caller,r.voice_sip_name,c.voice_interval,c.voice_retries
                 FROM pkg_campaign_run_contact j JOIN pkg_campaign_run r ON r.id=j.run_id
                 JOIN pkg_campaign c ON c.id=r.id_campaign WHERE j.token=? AND j.state='active' FOR UPDATE",
                 $token)->fetch(PDO::FETCH_OBJ);
             if ($j) {
+                // An expired call file has no reliable SIP response code. Keep hangupcause NULL.
+                $this->sql("INSERT INTO pkg_cdr_failed(id_user,id_plan,id_trunk,id_prefix,id_campaign,id_campaign_run,
+                    uniqueid,starttime,calledstation,sipiax,src,callerid,terminatecauseid)
+                    VALUES(?,?,?,?,?,?,?,?,?,5,?,?,0)", $j->user_id,$j->voice_plan,$j->voice_trunk,$j->voice_prefix,
+                    $j->id_campaign,$j->run_id,$token,$j->dispatched,$j->destination,$j->voice_sip_name,$j->voice_caller);
                 $retry = $j->attempts <= min(5,$j->voice_retries) && in_array($j->status,['running','paused'],true);
                 $this->sql("UPDATE pkg_campaign_run_contact SET state=?,due=DATE_ADD(NOW(),INTERVAL ? MINUTE)
                     WHERE id=?", $retry ? 'pending' : 'failed',max(1,(int)$j->voice_interval),$j->id);

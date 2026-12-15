@@ -33,7 +33,7 @@ class AsteriskAccess {
 }
 $db = new PDO('mysql:dbname=mbilling_test_voice;host=localhost','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 $q = new CampaignQueue($db);
-foreach (explode(' ','campaign campaign_run campaign_report campaign_phonebook phonebook phonenumber campaign_restrict_phone restrict_phone call_online') as $table) {
+foreach (explode(' ','campaign campaign_run campaign_report campaign_phonebook phonebook phonenumber campaign_restrict_phone restrict_phone call_online cdr_failed') as $table) {
     $db->exec("CREATE TEMPORARY TABLE pkg_$table LIKE mbilling.pkg_$table");
 }
 $source = file_get_contents(__DIR__.'/../../protected/commands/UpdateMysqlCommand.php');
@@ -100,7 +100,14 @@ $q->locked(function () use ($q,$c) {
     $token=AsteriskAccess::$calls[0]['VOICE_TOKEN'];
     $q->failed($token);
     $q->failed($token);
+    check($q->sql("SELECT COUNT(*) FROM pkg_cdr_failed WHERE id_campaign_run=? AND sipiax=5
+        AND src='extension-7' AND uniqueid=? AND callerid='+12025550117'", $id,$token)->fetchColumn()==1,
+        'exactly one failed CDR for duplicate callbacks');
     check(!$q->next($id,1) && $run()->remaining_count==1,'retry delay and duplicate callback');
+    $q->sql('UPDATE pkg_campaign_run SET voice_spent=1.25,voice_budget=1.25 WHERE id=?',$id);
+    try { $tick(); throw new Exception('budget exceeded'); }
+    catch (DomainException $e) { check(strpos($e->getMessage(),'threshold')!==false,'spend threshold blocks dispatch'); }
+    $q->sql('UPDATE pkg_campaign_run SET voice_budget=0 WHERE id=?',$id);
     $q->sql('UPDATE pkg_campaign_run_contact SET due=NOW()');
     $tick();
     $q->failed(AsteriskAccess::$calls[1]['VOICE_TOKEN']);

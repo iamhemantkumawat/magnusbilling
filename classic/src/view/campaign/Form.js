@@ -100,7 +100,7 @@ Ext.define('MBilling.view.campaign.Form', {
                                 plan.setVisible(!voice && !App.user.isClient);
                                 plan.allowBlank = voice || App.user.isClient;
                             }
-                            Ext.Array.each(['voice_retries','voice_interval'], function (key) {
+                            Ext.Array.each(['voice_retries','voice_interval','voice_budget'], function (key) {
                                 var item = me.down('[name=' + key + ']');
                                 if (item) { item.setVisible(voice); }
                             });
@@ -117,6 +117,10 @@ Ext.define('MBilling.view.campaign.Form', {
                         },
                         afterrender: function (field) { field.fireEvent('change', field, field.getValue()); }
                     }
+                }, {
+                    xtype: 'numberfield', name: 'voice_budget', fieldLabel: 'Pause after spend (0 = off)',
+                    value: 0, decimalPrecision: 6, decimalSeparator: '.', minValue: 0, maxValue: 999999999999,
+                    allowExponential: false, allowBlank: false
                 }, {
                     xtype: 'numberfield', name: 'voice_retries', fieldLabel: 'Max retries',
                     value: 0, minValue: 0, maxValue: 5, allowDecimals: false

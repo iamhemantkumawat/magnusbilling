@@ -748,7 +748,8 @@ class MassiveCall
             $buyrateincrement = $modelRateProvider[0]->buyrateincrement;
             $minimal_time_buy = $modelRateProvider[0]->minimal_time_buy;
         } else {
-            $buyrate = 0;
+            $buyrate = $minimal_time_buy = 0;
+            $buyrateinitblock = $buyrateincrement = 1;
         }
 
         $id_prefix = $modelRate->id_prefix;
@@ -795,9 +796,13 @@ class MassiveCall
         $agi->verbose("[TEMPO DA LIGAÃ‡AO] " . $duration, 8);
 
         $MAGNUS->id_plan = $modelRate->id_plan;
-        if ($duration > 1) {
+        if ($voice || $duration > 1) {
+            // Preserve the existing free short-call rule while still recording an answer.
+            if ($duration <= 1) {
+                $sellratecost = $buyratecost = 0;
+            }
 
-            if (isset($modelCampaign->enable_max_call) && $modelCampaign->enable_max_call == 1 && $duration >= $modelCampaign->nb_callmade) {
+            if (!$voice && isset($modelCampaign->enable_max_call) && $modelCampaign->enable_max_call == 1 && $duration >= $modelCampaign->nb_callmade) {
                 //desativa a campanha se o limite de chamadas foi alcançado
                 //diminui 1 do total de chamadas permitidas completas , se o tempo da chamada for superior ao tempo do audio
                 $status = $modelCampaign->secondusedreal < 1 ? 0 : 1;
@@ -838,12 +843,15 @@ class MassiveCall
                 $MAGNUS->sip_account = $voice->voice_sip_name;
             }
 
-            $id_call = $CalcAgi->saveCDR($agi, $MAGNUS, true);
+            if ($voice) {
+                require_once __DIR__.'/VoiceSettlement.php';
+                VoiceSettlement::answer($agi, $CalcAgi, $MAGNUS, $token, $modelCampaign);
+            } else {
+                $id_call = $CalcAgi->saveCDR($agi, $MAGNUS, true);
+            }
         }
 
-        if ($voice) {
-            $agi->exec("UPDATE pkg_campaign_run_contact SET state='answered' WHERE token='$token' AND state='active'");
-        } elseif ($idCampaignRun > 0) {
+        if (!$voice && $idCampaignRun > 0) {
             $pending = $agi->query(
                 "SELECT COUNT(*) AS pending FROM pkg_phonenumber pn
                  INNER JOIN pkg_campaign_phonebook cp ON cp.id_phonebook = pn.id_phonebook

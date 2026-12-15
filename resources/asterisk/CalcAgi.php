@@ -992,6 +992,7 @@ class CalcAgi
             $sql = "INSERT INTO pkg_cdr ($fields) VALUES ($values) ";
             $agi->verbose($sql, 25);
             $agi->exec($sql);
+            $insertedCdr = $returnID ? $agi->lastInsertId() : null;
 
             // DID and internal calls may not have an outbound provider.
             if (is_numeric($this->id_provider) && $this->id_provider > 0) {
@@ -1001,7 +1002,7 @@ class CalcAgi
             }
 
             if ($returnID == true) {
-                return $agi->lastInsertId();
+                return $insertedCdr;
             }
         } else {
 
