@@ -144,7 +144,7 @@ class CampaignController extends Controller
             if (file_exists($this->uploaddir . 'idCampaign_' . $model->id . '_2.wav')) {
                 unlink($this->uploaddir . 'idCampaign_' . $model->id . '_2.wav');
             }
-            $typefile = Util::validExtension($_FILES['audio']['tmp_name'], $_FILES["audio_2"]["name"], ['gsm', 'wav']);
+            $typefile = Util::validExtension($_FILES['audio_2']['tmp_name'], $_FILES["audio_2"]["name"], ['gsm', 'wav']);
             $uploadfile = $this->uploaddir . 'idCampaign_' . $model->id . '_2.' . $typefile;
             move_uploaded_file($_FILES["audio_2"]["tmp_name"], $uploadfile);
         }
@@ -401,6 +401,32 @@ class CampaignController extends Controller
     public function actionStopCampaign()
     {
         $this->updateCampaignRunStatus('stopped');
+    }
+
+    public function actionRunDetails()
+    {
+        $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
+        $run = CampaignRun::model()->findByPk((int)($_POST['id_run'] ?? 0));
+        $campaign = $run ? $this->findAuthorizedCampaignForDispatch($run->id_campaign) : null;
+        if (!$campaign || (int)$campaign->id_user !== (int)$run->id_user) {
+            $this->campaignResponse(false, 'Run unavailable', 404);
+            return;
+        }
+        $keys = ($_POST['mode'] ?? '') === 'keys';
+        $offset = max(0, (int)($_POST['offset'] ?? 0));
+        $sql = $keys
+            ? "SELECT j.destination, p.prompt_key, p.followup_key, FROM_UNIXTIME(p.unix_timestamp) AS attempted
+               FROM pkg_campaign_report p JOIN pkg_campaign_run_contact j
+               ON j.run_id=p.id_campaign_run AND j.phone_id=p.id_phonenumber AND j.user_id=p.id_user
+               WHERE p.id_campaign_run=:run AND p.id_user=:owner AND p.id_campaign=:campaign
+               AND (p.prompt_key IS NOT NULL OR p.followup_key IS NOT NULL) ORDER BY p.id DESC"
+            : "SELECT j.destination, j.dispatched AS attempted, j.attempts
+               FROM pkg_campaign_run_contact j JOIN pkg_campaign_run r ON r.id=j.run_id
+               WHERE j.run_id=:run AND j.user_id=:owner AND r.id_campaign=:campaign
+               AND j.state='active' ORDER BY j.id DESC";
+        $rows = Yii::app()->db->createCommand($sql . " LIMIT 51 OFFSET " . $offset)
+            ->queryAll(true, [':run'=>$run->id, ':owner'=>$run->id_user, ':campaign'=>$campaign->id]);
+        echo json_encode(['success'=>true, 'more'=>count($rows)>50, 'rows'=>array_slice($rows,0,50)]);
     }
 
     public function actionRunStatus()

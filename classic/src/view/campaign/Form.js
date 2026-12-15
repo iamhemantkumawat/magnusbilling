@@ -114,7 +114,7 @@ Ext.define('MBilling.view.campaign.Form', {
                                 plan.setVisible(!voice && !App.user.isClient);
                                 plan.allowBlank = voice || App.user.isClient;
                             }
-                            Ext.Array.each(['voice_retries','voice_interval','voice_budget'], function (key) {
+                            Ext.Array.each(['voice_retries','voice_interval','voice_budget','voice_audio_key'], function (key) {
                                 var item = me.down('[name=' + key + ']');
                                 if (item) { item.setVisible(voice); }
                             });
@@ -177,6 +177,11 @@ Ext.define('MBilling.view.campaign.Form', {
                     emptyText: 'Select an wav or gsm File',
                     allowBlank: true,
                     extAllowed: ['wav', 'gsm']
+                }, {
+                    xtype: 'textfield', name: 'voice_audio_key', fieldLabel: 'Key for Audio 2',
+                    emptyText: 'Blank for standard playback', allowBlank: true,
+                    maxLength: 1, enforceMaxLength: true, regex: /^[0-9]$/,
+                    afterSubTpl: '<small>Enter 0–9 to play Audio 2 only on that key. The next key controls forwarding.</small>'
                 }, {
                     xtype: 'yesnocombo',
                     name: 'restrict_phone',
@@ -394,11 +399,16 @@ Ext.define('MBilling.view.campaign.Form', {
             }, {
                 title: 'TTS',
                 items: [{
+                    xtype: 'component', padding: 10,
+                    html: 'Text replaces the corresponding recording. Use %name% for the contact name. Enter 3–200 characters per prompt.'
+                }, {
+                    xtype: 'textareafield', grow: true, minLength: 3,
                     name: 'tts_audio',
                     fieldLabel: t('Audio 1 TTS'),
                     allowBlank: true,
                     maxLength: 200
                 }, {
+                    xtype: 'textareafield', grow: true, minLength: 3,
                     name: 'tts_audio2',
                     fieldLabel: t('Audio 2 TTS'),
                     allowBlank: true,

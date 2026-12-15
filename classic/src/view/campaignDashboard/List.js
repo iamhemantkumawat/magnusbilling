@@ -34,6 +34,10 @@ Ext.define('MBilling.view.campaignDashboard.List', {
         me.buttonUpdateLot = false;
         me.refreshTime = (localStorage && localStorage.getItem('campaignDashBoardRefresh')) || me.refreshTime;
         me.extraButtons = [{
+            text: 'In flight', handler: 'onLiveDetails'
+        }, {
+            text: 'Keypresses', handler: 'onKeyDetails'
+        }, {
             text: t('Start campaign'),
             iconCls: 'play',
             handler: 'onStartCampaign'

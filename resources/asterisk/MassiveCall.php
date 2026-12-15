@@ -138,15 +138,18 @@ class MassiveCall
                 $agi->verbose($sql, 25);
                 $modelCampaignPoll = $agi->query($sql)->fetchAll(PDO::FETCH_OBJ);
 
+                $trigger = (string)($modelCampaign->voice_audio_key ?? '');
+                $gated = $voice && preg_match('/^[0-9]$/D', $trigger);
+                $res_dtmf = ['result' => ''];
                 $hasTtsNamePlaceholder =
                     strpos((string) $modelCampaign->tts_audio, '%name%') !== false ||
                     strpos((string) $modelCampaign->tts_audio2, '%name%') !== false;
 
                 if (
-                    ! $hasTtsNamePlaceholder &&
+                    ! $gated && ! $hasTtsNamePlaceholder &&
                     strlen($modelPhoneNumber->name) > 3 &&
-                    ((isset($modelCampaign->audio_2) && strlen($modelCampaign->audio_2) > 5) ||
-                        strlen($modelCampaign->tts_audio2) > 2)
+                    ((isset($modelCampaign->audio_2) && strlen((string)$modelCampaign->audio_2) > 5) ||
+                        strlen((string)$modelCampaign->tts_audio2) > 2)
                 ) {
                     $agi->verbose('get phonenumber name from TTS', 10);
                     $tts  = true;
@@ -156,7 +159,7 @@ class MassiveCall
                 }
 
                 /*AUDIO FOR CAMPAIN*/
-                if (strlen($modelCampaign->tts_audio) > 2) {
+                if (strlen((string)$modelCampaign->tts_audio) > 2) {
                     $ttsText = str_replace(
                         '%name%',
                         (string) $modelPhoneNumber->name,
@@ -169,16 +172,16 @@ class MassiveCall
                 }
 
                 $hasSecondCampaignAudio =
-                    strlen($modelCampaign->audio_2) > 5 ||
-                    strlen($modelCampaign->tts_audio2) > 2;
+                    strlen((string)$modelCampaign->audio_2) > 5 ||
+                    strlen((string)$modelCampaign->tts_audio2) > 2;
 
                 //If exist audio2 execute audio1
                 if (isset($tts)) {
                     $agi->stream_file($audio, '#');
                 } else {
                     // CHECK IF NEED AUTORIZATION FOR EXECUTE POLL OR IS EXISTE FORWARD NUMBER
-                    if (strlen($forward_number) > 2 || (isset($modelCampaignPoll[0]->id) && $modelCampaignPoll[0]->request_authorize == 1)) {
-                        $firstAudioTimeout = $hasSecondCampaignAudio ? 100 : 5000;
+                    if ($gated || strlen($forward_number) > 2 || (isset($modelCampaignPoll[0]->id) && $modelCampaignPoll[0]->request_authorize == 1)) {
+                        $firstAudioTimeout = $hasSecondCampaignAudio && !$gated ? 100 : 5000;
                         $res_dtmf = $agi->get_data($audio, $firstAudioTimeout, 1);
                     } else {
                         $agi->stream_file($audio, ' #');
@@ -196,11 +199,30 @@ class MassiveCall
                     (int) $res_dtmf['result'] >= 0 &&
                     strlen((string) $res_dtmf['result']) > 0;
 
-                if ($hasSecondCampaignAudio && ! $hasFirstAudioDtmf) {
+                $recordKey = static function ($column, $result) use ($agi, $voice, $idPhonenumber, $idCampaign, $idCampaignRun) {
+                    if (!$voice || !preg_match('/^[0-9]$/D', (string)$result)) {
+                        return;
+                    }
+                    $agi->exec(sprintf("UPDATE pkg_campaign_report SET %s='%s' WHERE id_phonenumber=%d AND id_campaign=%d AND id_campaign_run=%d ORDER BY id DESC LIMIT 1",
+                        $column, $result, $idPhonenumber, $idCampaign, $idCampaignRun));
+                };
+                $recordKey('prompt_key', $res_dtmf['result'] ?? '');
+                $playSecond = $gated ? (string)($res_dtmf['result'] ?? '') === $trigger : !$hasFirstAudioDtmf;
+                if ($gated) {
+                    // A navigation digit must never double as the transfer digit.
+                    if (!$playSecond || !$hasSecondCampaignAudio) {
+                        // Skip optional routes, but still finalize the answered call and CDR.
+                        $forward_number = '';
+                        $modelCampaignPoll = [];
+                        $modelCampaign->asr_options = '';
+                    }
+                    $res_dtmf = ['result' => ''];
+                }
+                if ($hasSecondCampaignAudio && $playSecond) {
 
                     /*Execute audio 2*/
 
-                    if (strlen($modelCampaign->tts_audio2) > 2) {
+                    if (strlen((string)$modelCampaign->tts_audio2) > 2) {
                         $ttsText2 = str_replace(
                             '%name%',
                             (string) $modelPhoneNumber->name,
@@ -212,8 +234,9 @@ class MassiveCall
                     }
 
                     // CHECK IF NEED AUTORIZATION FOR EXECUTE POLL OR IS EXISTE FORWARD NUMBER
-                    if (strlen($forward_number) > 2 || (isset($modelCampaignPoll[0]) && $modelCampaignPoll[0]->request_authorize == 1)) {
+                    if ($gated || strlen($forward_number) > 2 || (isset($modelCampaignPoll[0]) && $modelCampaignPoll[0]->request_authorize == 1)) {
                         $res_dtmf = $agi->get_data($audio, 5000, 1);
+                        $recordKey('followup_key', $res_dtmf['result'] ?? '');
                     } else {
                         $agi->stream_file($audio, ' #');
                     }
@@ -252,7 +275,7 @@ class MassiveCall
                 $agi->verbose('RESULT DTMF ' . $res_dtmf['result'], 25);
 
                 //CHECK IF IS FORWARD EXTERNAL CALLL
-                $agi->verbose("forward_number $forward_number , res_dtmf: " . $res_dtmf['result'] . ", digit_authorize: " . $modelCampaignPoll[0]->digit_authorize, 10);
+                $agi->verbose("forward_number $forward_number , res_dtmf: " . $res_dtmf['result'] . ", digit_authorize: " . ($modelCampaignPoll[0]->digit_authorize ?? ''), 10);
             }
 
             //if have a forward                         if res_dtmf is equal the digit_authorize                OR press any digit and digit_authorize equal -2 (any digit)    OR  digit_authorize equal -3 (every)

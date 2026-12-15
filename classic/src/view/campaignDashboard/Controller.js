@@ -22,6 +22,62 @@ Ext.define('MBilling.view.campaignDashboard.Controller', {
     extend: 'Ext.ux.app.ViewController',
     alias: 'controller.campaigndashboard',
 
+    onLiveDetails: function () { this.showRunDetails('live'); },
+    onKeyDetails: function () { this.showRunDetails('keys'); },
+    showRunDetails: function (mode) {
+        var record = this.list.getSelectionModel().getSelection()[0],
+            run = record && record.get('runId'), keys = mode === 'keys', offset = 0,
+            timer, busy = false, win;
+        if (!run) {
+            Ext.Msg.alert('Campaign', 'Select a campaign with a run.');
+            return;
+        }
+        function loadPage(next) {
+            if (busy || win.destroyed) return;
+            busy = true;
+            Ext.Ajax.request({
+                url: 'index.php/campaign/runDetails', method: 'POST',
+                params: {id_run: run, mode: mode, offset: next},
+                callback: function (options, ok, response) {
+                    busy = false;
+                    if (win.destroyed) return;
+                    var data = ok && Ext.decode(response.responseText, true);
+                    if (!data || !data.success || !Ext.isArray(data.rows)) {
+                        win.close();
+                        Ext.Msg.alert('Campaign', 'Could not load run details.');
+                        return;
+                    }
+                    offset = next;
+                    win.down('grid').getStore().loadData(data.rows);
+                    win.down('#prev').setDisabled(!offset);
+                    win.down('#more').setDisabled(!data.more);
+                    win.down('#page').setText('Page ' + (1 + offset / 50));
+                }
+            });
+        }
+        win = Ext.create('Ext.window.Window', {
+            title: (keys ? 'Keypresses' : 'In-flight attempts') + ' · Run ' + Number(run),
+            width: Math.min(660, Ext.Element.getViewportWidth()), height: 425, modal: true, layout: 'fit',
+            items: [{xtype: 'grid', emptyText: keys ? 'No keypresses recorded' : 'No attempts in flight',
+                store: {fields: ['destination','attempted','attempts','prompt_key','followup_key'], data: []},
+                columns: {defaults: {sortable: false}, items: [
+                    {text: 'Number', dataIndex: 'destination', flex: 2, renderer: Ext.String.htmlEncode},
+                    {text: 'Attempt started', dataIndex: 'attempted', flex: 2},
+                    {text: 'Attempt', dataIndex: 'attempts', hidden: keys, hideable: false},
+                    {text: 'Audio 1', dataIndex: 'prompt_key', hidden: !keys, hideable: false},
+                    {text: 'Audio 2', dataIndex: 'followup_key', hidden: !keys, hideable: false}
+                ]}, columnLines: true
+            }],
+            bbar: [{text: 'Previous', itemId: 'prev', disabled: true, handler: function () { loadPage(offset - 50); }},
+                {xtype: 'tbtext', itemId: 'page'}, '->',
+                {text: 'Next', itemId: 'more', disabled: true, handler: function () { loadPage(offset + 50); }}],
+            listeners: {destroy: function () { clearInterval(timer); }}
+        });
+        win.show();
+        loadPage(0);
+        timer = setInterval(function () { loadPage(offset); }, 5000);
+    },
+
     runAction: function (action) {
         var me = this,
             selected = me.list.getSelectionModel().getSelection()[0];
