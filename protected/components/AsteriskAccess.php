@@ -266,6 +266,16 @@ class AsteriskAccess
         return $status;
     }
     //model , file, e o nome para o contexto
+    // Reuse the trunk AOR and outbound authentication without registering a second trunk.
+    public static function broadcastEndpoint($name, $options)
+    {
+        $options = preg_replace('/^(?:allow|disallow|context|identify_by|direct_media|codec_prefs_outgoing_offer)\s*=.*$/mi', '', $options);
+        return "\n[mbcast-" . $name . "]\n" . trim($options)
+            . "\ncontext = mbcast-outbound-only\nidentify_by = ip\ndirect_media = no"
+            . "\ndisallow = all\nallow = alaw,ulaw"
+            . "\ncodec_prefs_outgoing_offer = prefer:configured, operation:intersect, keep:all, transcode:allow\n";
+    }
+
     public function writeAsteriskFile($model, $file, $head_field = 'name')
     {
         $rows = Util::getColumnsFromModel($model);
@@ -275,7 +285,7 @@ class AsteriskAccess
             $data = AsteriskConfigValue::assertRecord($data, 'asteriskRecord.' . $key);
             $rows[$key] = $data;
             if ($head_field == 'trunkcode') {
-                $names = [$data[$head_field]];
+                $names = [$data[$head_field], 'mbcast-' . $data[$head_field]];
                 if (strtolower(trim((string) $data['host'])) === 'dynamic') {
                     if (! isset($data['user'], $data['secret'])
                         || ! preg_match('/\A[a-zA-Z0-9_.-]+\z/', $data['user'])
@@ -426,10 +436,14 @@ class AsteriskAccess
                     $line .= "outbound_auth = auth_reg_" . $data[$head_field] . '_' . $data['user'] . '_' . $data['host'] . "\n";
                 }
 
+                $broadcastOptions = substr($line, $endpointOffset + strlen("\n[" . $data[$head_field] . "]\n"));
                 if ($registrationName !== $data[$head_field]) {
                     // Accept REGISTER by SIP username while keeping trunkcode available for outbound dialing.
                     $endpointOptions = substr($line, $endpointOffset + strlen("\n[" . $data[$head_field] . "]\n"));
                     $line .= "\n[" . $registrationName . "]\n" . $endpointOptions;
+                }
+                if ($head_field === 'trunkcode') {
+                    $line .= self::broadcastEndpoint($data[$head_field], $broadcastOptions);
                 }
 
                 if (fwrite($fd, $line) === false) {

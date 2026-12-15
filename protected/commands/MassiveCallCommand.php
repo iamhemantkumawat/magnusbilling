@@ -172,10 +172,12 @@ class MassiveCallCommand extends ConsoleCommand
             include __DIR__.'/MassiveCallBeforeDial.php';
         }
         $token = bin2hex(random_bytes(12));
+        $endpoint = strcasecmp($trunk->providertech, 'pjsip') === 0
+            ? 'mbcast-' . $trunk->trunkcode : $trunk->trunkcode;
         $call = AsteriskAccess::buildCallFile([
             // Start the outgoing offer with G.711 for campaign prompt playback.
             'Codecs'=>'!all,alaw,ulaw',
-            'Channel'=>"$trunk->providertech/$destination@$trunk->trunkcode",
+            'Channel'=>"$trunk->providertech/$destination@$endpoint",
             'Callerid'=>$sip->callerid,'Account'=>'MC!'.$campaign->name.'!'.$phone->id,
             'Context'=>'billing','Extension'=>$extension,'Priority'=>1,'Archive'=>'yes','MaxRetries'=>0
         ],[

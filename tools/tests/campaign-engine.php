@@ -89,6 +89,7 @@ $q->locked(function () use ($q,$c) {
     UserCreditManager::$credit=true;
     $tick();
     $q->refresh($id);
+    check(str_ends_with(AsteriskAccess::$headers['Channel'],'@mbcast-TEST'),'dedicated PJSIP broadcast endpoint');
     check(AsteriskAccess::$headers['Codecs']==='!all,alaw,ulaw','broadcast prefers ALAW then ULAW');
     check(AsteriskAccess::$headers['Callerid']==='+12025550117','custom Caller ID passed to Asterisk');
     check(Plan::$plan===1,'campaign cannot override owner plan');
