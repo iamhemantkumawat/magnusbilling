@@ -140,7 +140,14 @@ Ext.define('MBilling.view.campaignDashboard.List', {
             header: t('Dialed today'), dataIndex: 'callsDialedtoday', hidden: true
         }];
         me.sessionLoad = Ext.create('Ext.util.DelayedTask', function() {
-            me.store.load();
+            var current = me.getSelectionModel().getSelection()[0];
+            me.store.load({
+                callback: function (records, operation, success) {
+                    if (!success || !current || me.destroyed || me.getSelectionModel().hasSelection()) return;
+                    var updated = me.store.getById(current.getId());
+                    if (updated) me.getSelectionModel().select(updated, false, true);
+                }
+            });
         }, me);
         me.callParent(arguments);
         me.store.on('load', me.onLoadStore, me);

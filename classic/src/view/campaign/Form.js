@@ -580,7 +580,7 @@ Ext.define('MBilling.view.campaign.Form', {
             if (name === 'id_phonebook' && field.getValueRecords) {
                 value = field.getValueRecords().map(function (row) { return row.get(field.displayField); }).join(', ');
             }
-            return '<p><b>' + encode(field.getFieldLabel() || 'Contact lists') + '</b> &nbsp; ' +
+            return '<p><b>' + encode(Ext.util.Format.stripTags(field.getFieldLabel() || 'Contact lists').trim()) + '</b> &nbsp; ' +
                 encode(String(value == null || value === '' ? '—' : value)) + '</p>';
         }).join('');
         me.down('#summary').update('<h3>Review campaign</h3>' + summary + '<h3>Call menu</h3>' + menu +
