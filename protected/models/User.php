@@ -84,6 +84,11 @@ class User extends Model
             ['username', 'unique', 'caseSensitive' => 'false'],
         ];
 
+        if (Yii::app() instanceof CWebApplication && Yii::app()->session['isAdmin']) {
+            $rules[] = ['campaign_concurrency','numerical','integerOnly'=>true,'min'=>1,'max'=>65535,'allowEmpty'=>false];
+        } else {
+            $rules[] = ['campaign_concurrency','unsafe'];
+        }
         return $this->getExtraField($rules);
     }
 

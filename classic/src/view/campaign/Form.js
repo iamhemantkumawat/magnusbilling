@@ -116,7 +116,7 @@ Ext.define('MBilling.view.campaign.Form', {
                                 plan.setVisible(!voice && !App.user.isClient);
                                 plan.allowBlank = voice || App.user.isClient;
                             }
-                            Ext.Array.each(['voice_retries','voice_interval','voice_budget','voice_audio_key'], function (key) {
+                            Ext.Array.each(['voice_concurrency','voice_retries','voice_interval','voice_budget','voice_audio_key'], function (key) {
                                 var item = me.down('[name=' + key + ']');
                                 if (item) { item.setVisible(voice); }
                             });
@@ -339,6 +339,22 @@ Ext.define('MBilling.view.campaign.Form', {
                     allowBlank: false
                 },
                 items: [{
+                    xtype: 'numberfield', name: 'voice_concurrency',
+                    fieldLabel: 'Simultaneous calls', minValue: 1, maxValue: 65535, value: 1,
+                    allowDecimals: false, allowExponential: false,
+                    afterSubTpl: '<small>Includes ringing and connected calls. The user limit is shared across campaigns.</small>',
+                    listeners: {afterrender: function (field) {
+                        if (!App.user.isClient) return;
+                        Ext.Ajax.request({url: 'index.php/campaign/concurrencyLimit', method: 'POST',
+                            success: function (response) {
+                                var data = Ext.decode(response.responseText, true);
+                                if (!field.destroyed && data && Number(data.limit) > 0) {
+                                    field.setMaxValue(Number(data.limit));
+                                    field.setFieldLabel('Simultaneous calls (max ' + Number(data.limit) + ')');
+                                }
+                            }});
+                    }}
+                }, {
                     name: 'frequency',
                     fieldLabel: 'Dials per minute',
                     minValue: 1,
@@ -618,7 +634,7 @@ Ext.define('MBilling.view.campaign.Form', {
                 return '<p>' + encode(key.slice(1) || 'Greeting') + ' → ' + encode(flow[key]) + '</p>';
             }).join('') || '<p>Standard playback and forwarding</p>';
         me.down('#routePreview').update(menu);
-        var summary = ['name','id_phonebook','voice_sip_id','callerid','voice_mode','startingdate','expirationdate','daily_start_time','daily_stop_time','voice_budget','voice_retries','voice_interval','frequency','audio','audio_2','voice_audio_key','tts_audio','tts_audio2','digit_authorize','type_0','id_sip_0','id_queue_0','id_ivr_0'].map(function (name) {
+        var summary = ['name','id_phonebook','voice_sip_id','callerid','voice_mode','startingdate','expirationdate','daily_start_time','daily_stop_time','voice_budget','voice_retries','voice_interval','voice_concurrency','frequency','audio','audio_2','voice_audio_key','tts_audio','tts_audio2','digit_authorize','type_0','id_sip_0','id_queue_0','id_ivr_0'].map(function (name) {
             var field = form.findField(name);
             if (!field || field.hidden || field.disabled) return '';
             var value = (field.getRawValue && field.getRawValue()) || field.getValue();

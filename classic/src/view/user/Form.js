@@ -115,6 +115,14 @@ Ext.define('MBilling.view.user.Form', {
                     allowBlank: true
                 }, {
                     xtype: 'numberfield',
+                    name: 'campaign_concurrency',
+                    fieldLabel: 'Max simultaneous campaign calls',
+                    labelWidth: 210, value: 10, minValue: 1, maxValue: 65535,
+                    allowDecimals: false, allowExponential: false, allowBlank: false,
+                    hidden: !App.user.isAdmin, disabled: !App.user.isAdmin,
+                    afterSubTpl: '<small>Shared across all voice campaigns for this user.</small>'
+                }, {
+                    xtype: 'numberfield',
                     name: 'cpslimit',
                     fieldLabel: t('CPS Limit'),
                     value: -1,

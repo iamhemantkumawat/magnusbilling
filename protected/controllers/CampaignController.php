@@ -50,8 +50,26 @@ class CampaignController extends Controller
         parent::init();
     }
 
+    private function ownCampaignLimit()
+    {
+        return (int)Yii::app()->db->createCommand('SELECT campaign_concurrency FROM pkg_user WHERE id=:id')
+            ->queryScalar([':id'=>(int)Yii::app()->session['id_user']]);
+    }
+
+    public function actionConcurrencyLimit()
+    {
+        $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
+        echo json_encode(['success'=>true, 'limit'=>$this->ownCampaignLimit()]);
+    }
+
     public function beforeSave($values)
     {
+        if (isset($values['voice_concurrency']) && Yii::app()->session['isClient']) {
+            $limit = $this->ownCampaignLimit();
+            if ((int)$values['voice_concurrency'] > $limit) {
+                $this->sendError("Your account allows up to $limit simultaneous campaign calls.", [], 400);
+            }
+        }
         if (in_array($values['voice_mode'] ?? '', ['manual','always'], true) && (int)($values['type'] ?? 1) === 1) {
             $values['startingdate'] = date('Y-m-d 00:00:00');
             $values['expirationdate'] = '2037-12-31 23:59:59';

@@ -141,6 +141,12 @@ class UserController extends Controller
 
     public function beforeUpdateAll($values, $ids)
     {
+        if (!Yii::app()->session['isAdmin']) {
+            unset($values['campaign_concurrency']);
+        } elseif (array_key_exists('campaign_concurrency', $values) &&
+            !filter_var($values['campaign_concurrency'], FILTER_VALIDATE_INT, ['options'=>['min_range'=>1,'max_range'=>65535]])) {
+            $this->sendError('Enter a positive whole number for the campaign concurrency limit.', [], 400);
+        }
         if (isset($values['id_group'])) {
             if (! is_scalar($values['id_group']) || ! preg_match('/\A[1-9][0-9]*\z/', (string) $values['id_group'])) {
                 $this->sendError('Invalid or unauthorized record.', [], 400);
@@ -166,6 +172,12 @@ class UserController extends Controller
 
     public function beforeSave($values)
     {
+        if (!Yii::app()->session['isAdmin']) {
+            unset($values['campaign_concurrency']);
+        } elseif (array_key_exists('campaign_concurrency', $values) &&
+            !filter_var($values['campaign_concurrency'], FILTER_VALIDATE_INT, ['options'=>['min_range'=>1,'max_range'=>65535]])) {
+            $this->sendError('Enter a positive whole number for the campaign concurrency limit.', [], 400);
+        }
         $this->checkAdminPermissionAction($values, 'u');
         if (isset($values['id_group_agent'])) {
             if (Yii::app()->session['user_type'] == 1 && $values['id_group_agent'] > 0) {

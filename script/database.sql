@@ -336,6 +336,7 @@ DROP TABLE IF EXISTS `pkg_campaign`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `pkg_campaign` (
+  `voice_concurrency` SMALLINT UNSIGNED NOT NULL DEFAULT 1,
   `voice_preset` VARCHAR(24) NULL,
   `voice_flow` TEXT NULL,
   `voice_audio_key` CHAR(1) NULL,
@@ -3710,6 +3711,7 @@ LOCK TABLES `pkg_user` WRITE;
 INSERT INTO `pkg_user` VALUES (1,1,1,NULL,NULL,NULL,'root','9f4ca770b638615ac5c3e0d2da16b77c80c2f2c6',0.0000,1,'0000-00-00 00:00:00','0000-00-00 00:00:00','0000-00-00 00:00:00',0,0,'','','','',NULL,'','','','','','','','0','',NULL,'',NULL,NULL,0,'0000-00-00 00:00:00',0,0,'en','','',NULL,10,0,0,534565,'21','0',1,0,0,0,0,'','0000-00-00 00:00:00',0,'',NULL,NULL,-1,-1,-1,-1,'503','gsm',0,0,0,0,0,0,0,0,0,0,1,1,1,-1);
 /*!40000 ALTER TABLE `pkg_user` ENABLE KEYS */;
 UNLOCK TABLES;
+ALTER TABLE pkg_user ADD campaign_concurrency SMALLINT UNSIGNED NOT NULL DEFAULT 10;
 
 --
 -- Table structure for table `pkg_user_history`

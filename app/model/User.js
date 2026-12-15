@@ -187,6 +187,10 @@ Ext.define('MBilling.model.User', {
         name: 'sipaccountlimit',
         type: 'int'
     }, {
+        name: 'campaign_concurrency',
+        type: 'int',
+        defaultValue: 10
+    }, {
         name: 'cpslimit',
         type: 'int'
     }, {

@@ -147,6 +147,17 @@ final class CampaignQueue
             AND NOT EXISTS (SELECT 1 FROM pkg_restrict_phone x WHERE x.id_user IN (0,user_id) AND TRIM(LEADING '+' FROM x.number)=destination)";
     }
 
+    // Called under the same database lock as the claim. Count paused/draining runs too.
+    public function availableCapacity($owner, $run, $campaignLimit, $userLimit)
+    {
+        $counts = $this->sql("SELECT COUNT(*) total, COALESCE(SUM(run_id=?),0) current_run
+            FROM pkg_campaign_run_contact WHERE user_id=? AND state='active'", $run, $owner)->fetch(PDO::FETCH_OBJ);
+        if ($counts->total >= (int)$userLimit || $counts->current_run >= (int)$campaignLimit) {
+            return false;
+        }
+        return (int)$counts->total;
+    }
+
     public function next($run, $campaign)
     {
         $row = $this->sql("SELECT *,(" . self::eligible() . ") AS allowed FROM pkg_campaign_run_contact

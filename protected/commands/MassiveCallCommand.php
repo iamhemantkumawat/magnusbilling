@@ -133,8 +133,11 @@ class MassiveCallCommand extends ConsoleCommand
         if ($user->cpslimit > 0 && $stats->cps >= $user->cpslimit) {
             return 1;
         }
-        $calls = $q->sql("SELECT COUNT(*) FROM pkg_call_online WHERE id_user=?", $id_user)->fetchColumn()
-            + $q->sql("SELECT COUNT(*) FROM pkg_campaign_run_contact WHERE user_id=? AND state='active'", $id_user)->fetchColumn();
+        $active = $q->availableCapacity($id_user, $run, $campaign->voice_concurrency, $user->campaign_concurrency);
+        if ($active === false) {
+            return 0;
+        }
+        $calls = $q->sql("SELECT COUNT(*) FROM pkg_call_online WHERE id_user=?", $id_user)->fetchColumn() + $active;
         if ($user->calllimit > 0 && $calls >= $user->calllimit) {
             return 0;
         }

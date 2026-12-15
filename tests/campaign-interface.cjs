@@ -4,7 +4,7 @@ const fs = require('node:fs');
 function load(file, admin = false) {
     let view;
     const Ext = {
-        Array: {each: (items, fn) => items.forEach(fn)},
+        Object: {each: (obj, fn) => Object.entries(obj).forEach(([k,v])=>fn(k,v))}, Array: {each: (items, fn) => items.forEach(fn)},
         define: (_, config) => { view = config; },
         create: () => ({}), String: {htmlEncode: String},
         Date: {format: date => date.toISOString()}
@@ -14,6 +14,7 @@ function load(file, admin = false) {
     return view;
 }
 const list = load('campaignDashboard/List');
+list.mon = list.on = () => {};
 list.store = {on() {}};
 list.callParent = () => {};
 list.initComponent();
@@ -53,7 +54,11 @@ for (const admin of [true,false]) {
     assert.equal(cards.at(-1).itemId,'voiceReview');
     assert.equal(cards[1].title,'Contacts');
     assert.ok(cards[2].items.some(item=>item.name==='voice_flow'));
-    assert.equal(cards[2].items.some(item=>item.text==='Campaign speech settings (root)'),admin);
+    assert.equal(cards[2].items.some(item=>item.text==='Campaign speech settings (root)'),false);
+    const cap = cards[5].items.find(item=>item.name==='voice_concurrency');
+    assert.equal(cap.minValue,1);
+    assert.equal(cap.value,1);
+    assert.equal(cap.allowDecimals,false);
     const shown = {};
     const tabs = {down: key => ({tab:{setVisible(value){shown[key]=value;}}})};
     wizard.syncWizard(tabs,true,'manual');
