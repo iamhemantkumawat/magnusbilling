@@ -53,6 +53,9 @@ class PhoneNumber extends Model
     public function rules()
     {
         $rules = [
+            ['id_phonebook', 'required', 'message' => 'Select a phonebook before saving the number.'],
+            ['id_phonebook', 'exist', 'className' => 'PhoneBook', 'attributeName' => 'id',
+                'message' => 'This phonebook is unavailable. Refresh the page and select an existing phonebook.'],
             ['voice_consent','in','range'=>[0,1,2]],
             ['id_phonebook, status, try', 'numerical', 'integerOnly' => true],
             ['name, city', 'length', 'max' => 40],
