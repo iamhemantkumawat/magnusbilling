@@ -28,6 +28,10 @@ class Tts
     public static function create(&$MAGNUS, $agi, $string)
     {
 
+        if (!empty($MAGNUS->config['global']['campaign_local_speech'])) {
+            require_once __DIR__.'/CampaignSpeech.php';
+            return CampaignSpeech::render($string);
+        }
         if (isset($MAGNUS->config['global']['campaign_speech'])) {
             $settings = $MAGNUS->config['global']['campaign_speech'];
             $VID_CUSTOM = $settings->voice;

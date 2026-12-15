@@ -65,7 +65,7 @@ final class CampaignQueue
         return $sip;
     }
 
-    public function start($c, $automatic = false)
+    public function start($c, $automatic = false, $book = null)
     {
         $last = $this->sql("SELECT * FROM pkg_campaign_run WHERE id_campaign=? ORDER BY id DESC LIMIT 1", $c->id)->fetch(PDO::FETCH_OBJ);
         if ($last && (int)$last->id_user !== (int)$c->id_user) {
@@ -98,14 +98,15 @@ final class CampaignQueue
                 voice_sip_id,voice_sip_name,voice_caller,voice_budget)
                 VALUES(?,?,'queued',NOW(),'',?,?,?,?)", $c->id,$c->id_user,$sip->id,$sip->name,$sip->callerid,$c->voice_budget);
             $id = (int)$this->db->lastInsertId();
-            $this->sql("INSERT INTO pkg_campaign_run_contact(run_id,user_id,phone_id,destination)
-                SELECT ?,?,MIN(p.id),TRIM(LEADING '+' FROM p.number)
+            $this->sql("INSERT INTO pkg_campaign_run_contact(run_id,user_id,run_phonebook,phone_id,destination)
+                SELECT ?,?,?,MIN(p.id),TRIM(LEADING '+' FROM p.number)
                 FROM pkg_phonenumber p JOIN pkg_phonebook b ON b.id=p.id_phonebook
-                JOIN pkg_campaign_phonebook cp ON cp.id_phonebook=b.id
-                WHERE cp.id_campaign=? AND b.id_user=? AND b.status=1 AND p.status=1
+                WHERE ((? IS NULL AND EXISTS (SELECT 1 FROM pkg_campaign_phonebook cp
+                    WHERE cp.id_phonebook=b.id AND cp.id_campaign=?)) OR b.id=?)
+                AND b.id_user=? AND b.status=1 AND p.status=1
                 AND p.creationdate<=NOW() AND p.voice_consent=1
                 AND p.number REGEXP '^[+]?[1-9][0-9]{6,14}$'
-                GROUP BY TRIM(LEADING '+' FROM p.number)", $id,$c->id_user,$c->id,$c->id_user);
+                GROUP BY TRIM(LEADING '+' FROM p.number)", $id,$c->id_user,$book,$book,$c->id,$book,$c->id_user);
             $this->sql("DELETE FROM pkg_campaign_run_contact WHERE run_id=? AND NOT (" . self::eligible() . ")", $id,$c->id);
             $count = $this->sql("SELECT COUNT(*) FROM pkg_campaign_run_contact WHERE run_id=?", $id)->fetchColumn();
             if (!$count) {
@@ -124,8 +125,9 @@ final class CampaignQueue
     private static function eligible()
     {
         return "EXISTS (SELECT 1 FROM pkg_phonenumber p JOIN pkg_phonebook b ON b.id=p.id_phonebook
-            JOIN pkg_campaign_phonebook cp ON cp.id_phonebook=b.id
-            WHERE cp.id_campaign=? AND b.id_user=user_id AND b.status=1 AND p.id=phone_id
+            WHERE ((run_phonebook IS NULL AND EXISTS (SELECT 1 FROM pkg_campaign_phonebook cp
+                WHERE cp.id_phonebook=b.id AND cp.id_campaign=?)) OR b.id=run_phonebook)
+            AND b.id_user=user_id AND b.status=1 AND p.id=phone_id
             AND TRIM(LEADING '+' FROM p.number)=destination AND p.status=1 AND p.voice_consent=1)
             AND NOT EXISTS (SELECT 1 FROM pkg_phonenumber o JOIN pkg_phonebook ob ON ob.id=o.id_phonebook
                 WHERE ob.id_user=user_id AND o.voice_consent=2 AND TRIM(LEADING '+' FROM o.number)=destination)

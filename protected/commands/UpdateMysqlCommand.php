@@ -891,6 +891,9 @@ class UpdateMysqlCommand extends CConsoleCommand
         if (!$this->columnExists('pkg_campaign_run_contact', 'voice_trunk')) {
             $this->executeDB("ALTER TABLE pkg_campaign_run_contact ADD voice_trunk INT NULL");
         }
+        if (!$this->columnExists('pkg_campaign_run_contact', 'run_phonebook')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run_contact ADD run_phonebook INT NULL");
+        }
         if (!$this->columnExists('pkg_campaign_run_contact', 'voice_prefix')) {
             $this->executeDB("ALTER TABLE pkg_campaign_run_contact ADD voice_prefix INT NULL");
         }

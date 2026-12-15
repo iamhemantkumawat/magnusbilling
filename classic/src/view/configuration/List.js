@@ -24,6 +24,7 @@ Ext.define('MBilling.view.configuration.List', {
     store: 'Configuration',
     fieldSearch: 'config_title',
     comparisonfilter: 'ct',
+    requires: ['MBilling.view.campaign.Form'],
     initComponent: function() {
         var me = this;
         me.allowPrint = false;
@@ -31,6 +32,11 @@ Ext.define('MBilling.view.configuration.List', {
         me.buttonUpdateLot = false;
         me.allowCreate = false;
         me.allowDelete = false;
+        if (App.user.isAdmin) {
+            me.extraButtons = [{text: 'Campaign speech settings', handler: function () {
+                MBilling.view.campaign.Form.prototype.voiceOptions(true);
+            }}];
+        }
         me.columns = [{
             header: t('ID'),
             dataIndex: 'id',

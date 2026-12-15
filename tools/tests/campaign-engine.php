@@ -39,7 +39,7 @@ foreach (explode(' ','campaign campaign_run campaign_report campaign_phonebook p
 $source = file_get_contents(__DIR__.'/../../protected/commands/UpdateMysqlCommand.php');
 preg_match('/CREATE TABLE IF NOT EXISTS pkg_campaign_run_contact .*?ENGINE=InnoDB/s',$source,$m);
 $db->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE',$m[0]));
-preg_match_all('/ALTER TABLE pkg_\w+ ADD (?:voice_\w+|remaining_count) [^"]+/',$source,$m);
+preg_match_all('/ALTER TABLE pkg_\w+ ADD (?:voice_\w+|remaining_count|run_phonebook) [^"]+/',$source,$m);
 foreach ($m[0] as $ddl) {
     preg_match('/ALTER TABLE (pkg_\w+) ADD (\w+)/',$ddl,$column);
     if (!$db->query("SHOW COLUMNS FROM $column[1] LIKE '$column[2]'")->fetchColumn()) {
@@ -139,3 +139,16 @@ $q->locked(function () use ($q,$c) {
     $c->daily_start_time='09:00:00'; $c->daily_stop_time='17:00:00';
     check(CampaignQueue::open($c,strtotime('2026-12-14 09:00')) && !CampaignQueue::open($c,strtotime('2026-12-14 17:00')),'schedule boundaries');
 });
+
+$db->exec("INSERT INTO pkg_campaign(id,id_user,name,type,status,frequency,voice_mode,voice_sip_id,callerid) VALUES(9,1,'quick',1,1,10,'manual',7,'12025550117')");
+$db->exec("INSERT INTO pkg_campaign_phonebook(id_campaign,id_phonebook) VALUES(9,1)");
+$db->exec("INSERT INTO pkg_phonebook(id,id_user,name,status) VALUES(8,1,'new',1)");
+$db->exec("INSERT INTO pkg_phonenumber(id_phonebook,number,status,voice_consent,creationdate) VALUES(8,'12025550188',1,1,NOW()),(8,'12025550189',1,0,NOW())");
+$quick=$q->sql('SELECT * FROM pkg_campaign WHERE id=9')->fetch(PDO::FETCH_OBJ);
+try { $q->start($quick,false,3); throw new Exception('Foreign list accepted'); }
+catch (DomainException $e) { check(true,'foreign list rejected'); }
+$rid=$q->start($quick,false,8);
+check($q->next($rid,9)->destination==='12025550188' && (int)$q->sql('SELECT COUNT(*) FROM pkg_campaign_run_contact WHERE run_id=?',$rid)->fetchColumn()===1,'quick run uses only consented numbers on selected list');
+check((int)$q->sql('SELECT id_phonebook FROM pkg_campaign_phonebook WHERE id_campaign=9')->fetchColumn()===1,'default phonebook retained');
+$q->sql('UPDATE pkg_phonenumber SET voice_consent=2 WHERE id_phonebook=8');
+check(!$q->next($rid,9),'quick run rechecks opt-out');

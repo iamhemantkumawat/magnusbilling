@@ -98,6 +98,10 @@ class CampaignController extends Controller
             }
         }
 
+        if (array_key_exists('voice_audio_key', $values)) {
+            $key = trim((string)$values['voice_audio_key']);
+            $values['voice_audio_key'] = in_array($key, ['', 'null', 'undefined'], true) ? null : $key;
+        }
         if (!empty($values['voice_flow']) && !is_string($values['voice_flow'])) {
             throw new CHttpException(400, 'Invalid menu');
         }
@@ -485,6 +489,21 @@ class CampaignController extends Controller
         echo json_encode(['success'=>true,'options'=>$options,'root'=>$this->voiceRoot(),'tts'=>$tts]);
     }
 
+    public function actionPreviewSpeech()
+    {
+        $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
+        $text = trim((string)($_POST['text'] ?? ''));
+        $engine = Yii::app()->db->createCommand('SELECT engine FROM pkg_voice_tts WHERE id=1')->queryScalar();
+        if ($engine !== 'local' && !($this->voiceRoot() && ($_POST['engine'] ?? '') === 'local')) {
+            throw new CHttpException(400, 'Select local speech first.');
+        }
+        if ($text === '' || mb_strlen($text)>200) throw new CHttpException(400, 'Enter up to 200 characters.');
+        require_once dirname(__DIR__,2).'/resources/asterisk/CampaignSpeech.php';
+        $file = CampaignSpeech::render(str_replace('%name%', 'Alex', $text));
+        header('Cache-Control: no-store');
+        echo json_encode(['audio'=>base64_encode(file_get_contents($file.'.wav'))]);
+    }
+
     public function actionVoiceTts()
     {
         if (!$this->voiceRoot() || !Yii::app()->request->isPostRequest) {
@@ -493,7 +512,7 @@ class CampaignController extends Controller
         $engine = (string)($_POST['engine'] ?? '');
         $voice = trim((string)($_POST['voice'] ?? ''));
         $model = trim((string)($_POST['model'] ?? ''));
-        if (!in_array($engine, ['default','elevenlabs'], true) ||
+        if (!in_array($engine, ['default','local','elevenlabs'], true) ||
             !preg_match('/^(?:[a-zA-Z0-9_-]{10,40})?$/D', $voice) ||
             !preg_match('/^(?:[a-zA-Z0-9_-]{3,40})?$/D', $model)) {
             throw new CHttpException(400, 'Invalid speech settings');
@@ -556,8 +575,13 @@ class CampaignController extends Controller
 
         $queue = new CampaignQueue(Yii::app()->db->getPdoInstance());
         try {
-            $id = $queue->locked(function () use ($queue, $campaign) {
-                return $queue->start($campaign);
+            $book = null;
+            if (isset($_POST['run_phonebook'])) {
+                $book = filter_var($_POST['run_phonebook'], FILTER_VALIDATE_INT);
+                if (!$book || $book<1) throw new DomainException('Choose a phonebook.');
+            }
+            $id = $queue->locked(function () use ($queue, $campaign, $book) {
+                return $queue->start($campaign, false, $book);
             });
             $this->campaignResponse(true, 'Queued for the next scheduler tick.', 200, CampaignRun::model()->findByPk($id));
         } catch (DomainException $e) {

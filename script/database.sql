@@ -579,6 +579,7 @@ DROP TABLE IF EXISTS `pkg_campaign_run`;
 CREATE TABLE IF NOT EXISTS pkg_campaign_run_contact (
   `voice_plan` INT NULL,
   `voice_trunk` INT NULL,
+  `run_phonebook` INT NULL,
   `voice_prefix` INT NULL,
  id BIGINT AUTO_INCREMENT PRIMARY KEY, run_id BIGINT NOT NULL, user_id INT NOT NULL,
  phone_id INT NOT NULL, destination VARCHAR(20) NOT NULL, state VARCHAR(16) NOT NULL DEFAULT 'pending',

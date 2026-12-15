@@ -182,7 +182,7 @@ Ext.define('MBilling.view.campaign.Form', {
                 }, {
                     xtype: 'textfield', name: 'voice_audio_key', fieldLabel: 'Key for Audio 2',
                     emptyText: 'Blank for standard playback', allowBlank: true,
-                    maxLength: 1, enforceMaxLength: true, regex: /^[0-9]$/,
+                    maxLength: 1, enforceMaxLength: true, regex: /^[0-9]?$/,
                     afterSubTpl: '<small>Enter 0–9 to play Audio 2 only on that key. The next key controls forwarding.</small>'
                 }, {
                     xtype: 'yesnocombo',
@@ -449,6 +449,12 @@ Ext.define('MBilling.view.campaign.Form', {
             }
             return false;
         });
+        ['tts_audio2','tts_audio'].forEach(function (name, index) {
+            speech.items.splice(index ? 2 : 3, 0, {
+                xtype: 'button', text: index ? '▶ Play Audio 1 TTS' : '▶ Play Audio 2 TTS',
+                handler: function () { me.previewSpeech(me.getForm().findField(name).getValue()); }
+            });
+        });
         prompts.items = prompts.items.concat(speech.items);
         contacts.items.unshift({xtype: 'component', margin: '0 0 12',
             html: 'Select one or more contact lists. Voice calls require recorded consent. Duplicate numbers are combined for each run.'});
@@ -462,9 +468,35 @@ Ext.define('MBilling.view.campaign.Form', {
         Ext.Array.each(steps, function (step) { step.scrollable = true; });
         me.callParent(arguments);
     },
+    previewSpeech: function (text, engine) {
+        if (!text || !text.trim()) return Ext.Msg.alert('Speech', 'Enter a message to preview.');
+        if (engine && engine !== 'local') return Ext.Msg.alert('Speech', 'Choose free local speech for preview.');
+        Ext.Ajax.request({
+            url: 'index.php/campaign/previewSpeech', method: 'POST',
+            params: {text: text, engine: engine || ''},
+            callback: function (options, ok, response) {
+                var data = ok && Ext.decode(response.responseText, true);
+                if (!data || !data.audio) return Ext.Msg.alert('Speech', 'Preview requires free local speech in Configuration.');
+                var player = document.createElement('audio');
+                player.controls = true;
+                player.src = 'data:audio/wav;base64,' + data.audio;
+                Ext.create('Ext.window.Window', {
+                    title: 'Speech preview', modal: true, bodyPadding: 12, width: 340,
+                    listeners: {
+                        show: function (dialog) {
+                            dialog.body.dom.appendChild(player);
+                            dialog.updateLayout();
+                            player.play().catch(Ext.emptyFn);
+                        },
+                        destroy: function () { player.pause(); }
+                    }
+                }).show();
+            }
+        });
+    },
     voiceOptions: function (speech) {
-        var me = this, form = me.getForm(), record = form.getRecord(),
-            owner = form.findField('id_user').getValue();
+        var me = this, form = speech ? null : me.getForm(), record = form && form.getRecord(),
+            owner = form ? form.findField('id_user').getValue() : 0;
         Ext.Ajax.request({
             url: 'index.php/campaign/voiceOptions', method: 'POST',
             params: {owner: owner, campaign: record ? record.get('id') : 0},
@@ -480,12 +512,14 @@ Ext.define('MBilling.view.campaign.Form', {
                         items: [
                             {xtype: 'component', html: 'Applies to all voice campaigns. ElevenLabs uses the server API key. Blank IDs use the server defaults.', margin: '0 0 14'},
                             {xtype: 'combo', name: 'engine', fieldLabel: 'Engine', editable: false, queryMode: 'local',
-                                store: [['default','System default'],['elevenlabs','ElevenLabs']], value: cfg.engine || 'default'},
+                                store: [['default','System default'],['local','Free local speech (English)'],['elevenlabs','ElevenLabs']], value: cfg.engine || 'default'},
                             {xtype: 'textfield', name: 'voice', fieldLabel: 'Voice ID', value: cfg.voice || '', minLength: 10, maxLength: 40},
                             {xtype: 'textfield', name: 'model', fieldLabel: 'Model ID', value: cfg.model || '', minLength: 3, maxLength: 40}
                         ]
                     }],
-                    buttons: [{text: 'Save speech settings', handler: function () {
+                    buttons: [{text: 'Play sample', handler: function () {
+                        me.previewSpeech('Welcome. This is a sample voice message.', win.down('[name=engine]').getValue());
+                    }}, {text: 'Save speech settings', handler: function () {
                         var settings = win.down('form').getForm();
                         if (!settings.isValid()) return;
                         Ext.Ajax.request({url: 'index.php/campaign/voiceTts', method: 'POST', params: settings.getValues(),
