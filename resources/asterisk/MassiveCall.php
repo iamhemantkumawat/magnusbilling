@@ -417,7 +417,12 @@ class MassiveCall
                         $agi->set_variable("CALLERID(name)", $modelPhoneNumber->name);
                         $MAGNUS->CallerID = $destination;
 
-                        $myres      = $MAGNUS->run_dial($agi, $dialstr, $MAGNUS->agiconfig['dialcommand_param_sipiax_friend']);
+                        $params = $MAGNUS->agiconfig['dialcommand_param_sipiax_friend'];
+                        if ($voice) {
+                            // Restrict only the outbound transfer channel, never the registered peer.
+                            $params .= str_repeat(',', max(0, 2 - substr_count($params, ','))) . 'b(mbcast-g711^s^1)';
+                        }
+                        $myres = $MAGNUS->run_dial($agi, $dialstr, $params);
                         $dialstatus = $agi->get_variable("DIALSTATUS");
                         $dialstatus = $dialstatus['data'];
                         $trackRoute($dialstatus ?: 'UNKNOWN');

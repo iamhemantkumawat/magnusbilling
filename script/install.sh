@@ -568,6 +568,10 @@ exten => h,1,hangup()
 exten => *111,1,VoiceMailMain(${CHANNEL(peername)}@billing)
   same => n,Hangup()
 
+[mbcast-g711]
+exten => s,1,Set(PJSIP_MEDIA_OFFER(audio)=alaw,ulaw)
+  same => n,Return()
+
 [trunk_answer_handler]
 exten => s,1,Set(MASTER_CHANNEL(TRUNKANSWERTIME)=${EPOCH})
   same => n,Return()

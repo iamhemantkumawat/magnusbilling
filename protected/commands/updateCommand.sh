@@ -43,6 +43,18 @@ find /etc/asterisk -name "*magnus*" -exec chmod 660 {} \;
 find /etc/asterisk -name "*mbilling*" -exec chown asterisk:asterisk {} \;
 find /etc/asterisk -name "*mbilling*" -exec chmod 660 {} \;
 
+# Outbound pre-dial handler for direct SIP transfers from voice campaigns.
+dialplan=/etc/asterisk/extensions_magnus.conf
+if [ -f "$dialplan" ] && ! grep -Fqx '[mbcast-g711]' "$dialplan"; then
+    cat >> "$dialplan" <<'MBCAST'
+
+[mbcast-g711]
+exten => s,1,Set(PJSIP_MEDIA_OFFER(audio)=alaw,ulaw)
+  same => n,Return()
+MBCAST
+    asterisk -rx 'dialplan reload'
+fi
+
 mkdir -p /var/spool/asterisk/outgoing/.magnusbilling-tmp
 chown root:asterisk /var/spool/asterisk/outgoing
 chmod 775 /var/spool/asterisk/outgoing
