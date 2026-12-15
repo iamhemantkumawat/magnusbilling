@@ -155,6 +155,12 @@ class CampaignController extends Controller
 
         $pkCount = is_array($attributes) || is_object($attributes) ? $attributes : [];
         for ($i = 0; $i < count($pkCount); $i++) {
+            if (!empty($attributes[$i]['voice_sip_id'])) {
+                $sip = Sip::model()->findByAttributes([
+                    'id'=>(int)$attributes[$i]['voice_sip_id'], 'id_user'=>(int)$models[$i]->id_user,
+                ]);
+                $attributes[$i]['voice_sip_name'] = $sip ? $sip->name : '';
+            }
             if (preg_match("/|/", $attributes[$i]['forward_number'])) {
                 $itemOption               = explode("|", $attributes[$i]['forward_number']);
                 $attributes[$i]['type_0'] = $itemOption[0];

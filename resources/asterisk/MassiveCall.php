@@ -49,8 +49,9 @@ class MassiveCall
             if (!preg_match('/^[a-f0-9]{24}$/D', $token)) {
                 return;
             }
-            $voice = $agi->query("SELECT id FROM pkg_campaign_run_contact
-                WHERE token='$token' AND run_id=$idCampaignRun AND state='active'")->fetch(PDO::FETCH_OBJ);
+            $voice = $agi->query("SELECT j.id,r.voice_sip_name,r.voice_caller FROM pkg_campaign_run_contact j
+                JOIN pkg_campaign_run r ON r.id=j.run_id
+                WHERE j.token='$token' AND j.run_id=$idCampaignRun AND j.state='active'")->fetch(PDO::FETCH_OBJ);
             if (!$voice) {
                 return;
             }
@@ -832,7 +833,10 @@ class MassiveCall
             $CalcAgi->id_prefix        = $id_prefix;
             $CalcAgi->id_campaign      = $idCampaign;
             $CalcAgi->id_campaign_run  = $idCampaignRun;
-            $MAGNUS->CallerID          = intval($destination);
+            $MAGNUS->CallerID          = $voice->voice_caller ?? intval($destination);
+            if (isset($voice->voice_sip_name)) {
+                $MAGNUS->sip_account = $voice->voice_sip_name;
+            }
 
             $id_call = $CalcAgi->saveCDR($agi, $MAGNUS, true);
         }

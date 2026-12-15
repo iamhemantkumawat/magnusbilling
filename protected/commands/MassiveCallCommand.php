@@ -89,7 +89,11 @@ class MassiveCallCommand extends ConsoleCommand
         if (!$user || (int)$user->active !== 1 || !UserCreditManager::checkGlobalCredit($id_user)) {
             throw new DomainException('Account inactive or insufficient credit.');
         }
-        $id_plan = (int)($campaign->id_plan ?: $user->id_plan);
+        $sip = $q->origin($id_user,$campaign->voice_sip_id,$campaign->callerid,$run);
+        $id_plan = (int)$user->id_plan;
+        if ($id_plan < 1) {
+            throw new DomainException('The campaign owner needs a billing plan.');
+        }
         $id_agent = (int)$user->id_user;
         $id_plan_agent = 0;
         if ($id_agent > 1) {
@@ -120,6 +124,15 @@ class MassiveCallCommand extends ConsoleCommand
             + $q->sql("SELECT COUNT(*) FROM pkg_campaign_run_contact WHERE user_id=? AND state='active'", $id_user)->fetchColumn();
         if ($user->calllimit > 0 && $calls >= $user->calllimit) {
             return 0;
+        }
+        if ($sip->calllimit > 0) {
+            $lines = $q->sql("SELECT COUNT(*) FROM pkg_call_online WHERE id_user=? AND sip_account=?",
+                $id_user,$sip->name)->fetchColumn();
+            $lines += $q->sql("SELECT COUNT(*) FROM pkg_campaign_run_contact j JOIN pkg_campaign_run r ON r.id=j.run_id
+                WHERE j.user_id=? AND j.state='active' AND r.voice_sip_id=?", $id_user,$sip->id)->fetchColumn();
+            if ($lines >= $sip->calllimit) {
+                return 0;
+            }
         }
         $job = $q->next($run,$campaign->id);
         if (!$job) {
@@ -156,7 +169,7 @@ class MassiveCallCommand extends ConsoleCommand
         $token = bin2hex(random_bytes(12));
         $call = AsteriskAccess::buildCallFile([
             'Channel'=>"$trunk->providertech/$destination@$trunk->trunkcode",
-            'Callerid'=>$campaign->callerid,'Account'=>'MC!'.$campaign->name.'!'.$phone->id,
+            'Callerid'=>$sip->callerid,'Account'=>'MC!'.$campaign->name.'!'.$phone->id,
             'Context'=>'billing','Extension'=>$extension,'Priority'=>1,'Archive'=>'yes','MaxRetries'=>0
         ],[
             'CALLED'=>$extension,'USERNAME'=>$user->username,'IDUSER'=>$id_user,

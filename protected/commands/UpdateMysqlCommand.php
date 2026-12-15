@@ -860,6 +860,18 @@ class UpdateMysqlCommand extends CConsoleCommand
  UNIQUE KEY run_number(run_id,destination), UNIQUE KEY attempt_token(token),
  KEY pending(run_id,state,due), KEY capacity(user_id,state), KEY archive(state,dispatched)
 ) ENGINE=InnoDB");
+        if (!$this->columnExists('pkg_campaign', 'voice_sip_id')) {
+            $this->executeDB("ALTER TABLE pkg_campaign ADD voice_sip_id INT NULL");
+        }
+        if (!$this->columnExists('pkg_campaign_run', 'voice_sip_id')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run ADD voice_sip_id INT NULL");
+        }
+        if (!$this->columnExists('pkg_campaign_run', 'voice_sip_name')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run ADD voice_sip_name VARCHAR(40) NULL");
+        }
+        if (!$this->columnExists('pkg_campaign_run', 'voice_caller')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run ADD voice_caller VARCHAR(21) NULL");
+        }
         if (!$this->columnExists('pkg_campaign', 'voice_mode')) {
             $this->executeDB("ALTER TABLE pkg_campaign ADD voice_mode VARCHAR(12) NOT NULL DEFAULT 'scheduled'");
         }

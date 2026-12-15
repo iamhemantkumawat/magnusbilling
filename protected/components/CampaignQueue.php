@@ -44,6 +44,27 @@ final class CampaignQueue
             && $c->daily_start_time <= $time && $time < $c->daily_stop_time;
     }
 
+    // Resolve the campaign override once, then verify the same identity on every attempt.
+    public function origin($owner, $sipId, $caller, $run = null)
+    {
+        $sip = $this->sql("SELECT id,name,callerid,calllimit FROM pkg_sip
+            WHERE id=? AND id_user=? AND status=1", (int)$sipId,(int)$owner)->fetch(PDO::FETCH_OBJ);
+        if (!$sip || !preg_match('/^[a-zA-Z0-9_.-]{1,40}$/D', $sip->name)) {
+            throw new DomainException('Select an active outbound SIP account belonging to the campaign owner.');
+        }
+        $caller = trim((string)$caller);
+        $sip->callerid = $caller === '' ? trim((string)$sip->callerid) : $caller;
+        if (!preg_match('/^[+]?[0-9]{1,20}$/D', $sip->callerid)) {
+            throw new DomainException('Enter a numeric Caller ID or set one on the SIP account.');
+        }
+        if ($run && !$this->sql("SELECT 1 FROM pkg_campaign_run WHERE id=? AND id_user=?
+            AND voice_sip_id=? AND BINARY voice_sip_name=? AND BINARY voice_caller=?",
+            $run,$owner,$sip->id,$sip->name,$sip->callerid)->fetchColumn()) {
+            throw new DomainException('Outbound SIP identity changed. Stop this run and start a new one.');
+        }
+        return $sip;
+    }
+
     public function start($c, $automatic = false)
     {
         $last = $this->sql("SELECT * FROM pkg_campaign_run WHERE id_campaign=? ORDER BY id DESC LIMIT 1", $c->id)->fetch(PDO::FETCH_OBJ);
@@ -70,10 +91,12 @@ final class CampaignQueue
             WHERE r.id_campaign=? AND j.state='active'", $c->id)->fetchColumn()) {
             throw new DomainException('Wait for in-flight calls to finish.');
         }
+        $sip = $this->origin($c->id_user, $c->voice_sip_id, $c->callerid);
         $this->db->beginTransaction();
         try {
-            $this->sql("INSERT INTO pkg_campaign_run(id_campaign,id_user,status,started_at,last_error)
-                VALUES(?,?,'queued',NOW(),'')", $c->id, $c->id_user);
+            $this->sql("INSERT INTO pkg_campaign_run(id_campaign,id_user,status,started_at,last_error,
+                voice_sip_id,voice_sip_name,voice_caller)
+                VALUES(?,?,'queued',NOW(),'',?,?,?)", $c->id,$c->id_user,$sip->id,$sip->name,$sip->callerid);
             $id = (int)$this->db->lastInsertId();
             $this->sql("INSERT INTO pkg_campaign_run_contact(run_id,user_id,phone_id,destination)
                 SELECT ?,?,MIN(p.id),TRIM(LEADING '+' FROM p.number)

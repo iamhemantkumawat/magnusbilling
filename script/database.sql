@@ -336,6 +336,7 @@ DROP TABLE IF EXISTS `pkg_campaign`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `pkg_campaign` (
+  `voice_sip_id` INT NULL,
   `voice_mode` VARCHAR(12) NOT NULL DEFAULT 'scheduled',
   `voice_retries` INT NOT NULL DEFAULT 0,
   `voice_interval` INT NOT NULL DEFAULT 15,
@@ -578,6 +579,9 @@ CREATE TABLE IF NOT EXISTS pkg_campaign_run_contact (
  KEY pending(run_id,state,due), KEY capacity(user_id,state), KEY archive(state,dispatched)
 ) ENGINE=InnoDB;
 CREATE TABLE `pkg_campaign_run` (
+  `voice_sip_id` INT NULL,
+  `voice_sip_name` VARCHAR(40) NULL,
+  `voice_caller` VARCHAR(21) NULL,
   `remaining_count` INT NOT NULL DEFAULT 0,
   `id` bigint NOT NULL AUTO_INCREMENT,
   `id_campaign` int NOT NULL,

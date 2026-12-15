@@ -20,7 +20,8 @@
  */
 Ext.define('MBilling.model.Campaign', {
     extend: 'Ext.data.Model',
-    fields: [{name:'voice_mode',type:'string'}, {name:'voice_interval',type:'int'}, {name:'voice_retries',type:'int'}, {
+    fields: [{name:'callerid',type:'string'}, {name:'voice_sip_id',type:'int',useNull:true}, 'voice_sip_name',
+        {name:'voice_mode',type:'string'}, {name:'voice_interval',type:'int'}, {name:'voice_retries',type:'int'}, {
         name: 'id',
         type: 'int'
     }, {

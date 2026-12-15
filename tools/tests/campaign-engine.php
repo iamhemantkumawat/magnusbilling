@@ -15,7 +15,9 @@ class PhoneNumber {
 class Portabilidade { static function getDestination($d,$p) { return $d; } }
 class Plan {
     static function model() { return new self; }
+    static $plan;
     function searchTariff($p,$d) {
+        self::$plan=$p;
         return [null,[['id_rate'=>11,'id_prefix'=>1,'id_trunk_group'=>1,'trunk_group_type'=>1]]];
     }
 }
@@ -24,8 +26,9 @@ class UserCreditManager {
     static function checkGlobalCredit($u) { return self::$credit; }
 }
 class AsteriskAccess {
+    static $headers;
     static $calls=[];
-    static function buildCallFile($headers,$vars) { return $vars; }
+    static function buildCallFile($headers,$vars) { self::$headers=$headers; return $vars; }
     static function generateCallFile($call,$delay) { self::$calls[]=$call; return 'mock.call'; }
 }
 $db = new PDO('mysql:dbname=mbilling_test_voice;host=localhost','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
@@ -37,7 +40,14 @@ $source = file_get_contents(__DIR__.'/../../protected/commands/UpdateMysqlComman
 preg_match('/CREATE TABLE IF NOT EXISTS pkg_campaign_run_contact .*?ENGINE=InnoDB/s',$source,$m);
 $db->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE',$m[0]));
 preg_match_all('/ALTER TABLE pkg_\w+ ADD (?:voice_\w+|remaining_count) [^"]+/',$source,$m);
-foreach ($m[0] as $ddl) $db->exec($ddl);
+foreach ($m[0] as $ddl) {
+    preg_match('/ALTER TABLE (pkg_\w+) ADD (\w+)/',$ddl,$column);
+    if (!$db->query("SHOW COLUMNS FROM $column[1] LIKE '$column[2]'")->fetchColumn()) {
+        $db->exec($ddl);
+    }
+}
+$db->exec("CREATE TEMPORARY TABLE pkg_sip AS SELECT 7 id,1 id_user,1 status,'extension-7' name,'12025550100' callerid,2 calllimit");
+$db->exec("ALTER TABLE pkg_sip MODIFY callerid VARCHAR(40)");
 $db->exec("CREATE TEMPORARY TABLE pkg_trunk AS SELECT 1 id,1 status,1 id_provider,'TEST' trunkcode,'PJSIP' providertech,'' removeprefix,'' trunkprefix");
 $db->exec("CREATE TEMPORARY TABLE pkg_rate_provider AS SELECT 1 id_provider,1 id_prefix,0 buyrate");
 $db->exec("CREATE TEMPORARY TABLE pkg_trunk_group_trunk AS SELECT 1 id,1 id_trunk,1 id_trunk_group");
@@ -47,11 +57,24 @@ $db->exec("INSERT INTO pkg_campaign_phonebook(id_campaign,id_phonebook) VALUES(1
 $db->exec("INSERT INTO pkg_phonenumber(id_phonebook,number,status,voice_consent,creationdate) VALUES
  (1,'12025550101',1,1,NOW()),(2,'+12025550101',1,1,NOW()),(1,'12025550102',1,0,NOW()),
  (1,'12025550103',1,1,NOW()),(2,'12025550103',1,2,NOW()),(3,'12025550104',1,1,NOW())");
+$db->exec("UPDATE pkg_campaign SET voice_sip_id=7,callerid='+12025550117',id_plan=99");
 $c=$q->sql('SELECT * FROM pkg_campaign WHERE id=1')->fetch(PDO::FETCH_OBJ);
 $c->idUser=(object)['active'=>1,'id_user'=>0,'id_plan'=>1,'calllimit'=>1,'cpslimit'=>1,'username'=>'fake'];
 $q->locked(function () use ($q,$c) {
     check(!$q->start($c,true),'manual waits for Start');
+    check($q->origin(1,7,'')->callerid==='12025550100','blank uses SIP Caller ID');
+    check($q->origin(1,7,'00123')->callerid==='00123','preserve leading zeroes');
+    foreach ([[2,7,'123'],[1,98,'123'],[1,7,"123\n456"]] as $bad) {
+        try { $q->origin(...$bad); throw new Exception('bad origin accepted'); }
+        catch (DomainException $e) { check(true,'reject invalid identity'); }
+    }
+    $q->sql("UPDATE pkg_sip SET status=0");
+    try { $q->start($c); throw new Exception('inactive SIP'); }
+    catch (DomainException $e) { check(true,'inactive SIP blocked'); }
+    $q->sql("UPDATE pkg_sip SET status=1");
     $id=$q->start($c);
+    try { $q->origin(1,7,'12345',$id); throw new Exception('identity changed'); }
+    catch (DomainException $e) { check(true,'identity frozen during run'); }
     $run=fn()=>$q->sql('SELECT * FROM pkg_campaign_run WHERE id=?',$id)->fetch(PDO::FETCH_OBJ);
     check($run()->total_numbers==1,'deduplicate, consent, opt-out and owner scope');
     check($q->start($c,true)==$id,'cron continues same run');
@@ -66,9 +89,14 @@ $q->locked(function () use ($q,$c) {
     UserCreditManager::$credit=true;
     $tick();
     $q->refresh($id);
+    check(AsteriskAccess::$headers['Callerid']==='+12025550117','custom Caller ID passed to Asterisk');
+    check(Plan::$plan===1,'campaign cannot override owner plan');
     check(count(AsteriskAccess::$calls)===1 && $run()->active_count==1,'simulated dispatch');
     $q->sql('UPDATE pkg_campaign_run_contact SET dispatched=NOW()-INTERVAL 2 MINUTE');
     check($tick()===0,'account concurrency cap');
+    $c->idUser->calllimit=3;
+    $q->sql("UPDATE pkg_sip SET calllimit=1");
+    check($tick()===0,'SIP concurrency cap');
     $token=AsteriskAccess::$calls[0]['VOICE_TOKEN'];
     $q->failed($token);
     $q->failed($token);

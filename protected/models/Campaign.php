@@ -63,6 +63,7 @@ class Campaign extends Model
     {
         $rules = [
             ['name, id_user', 'required'],
+            ['voice_sip_id','numerical','integerOnly'=>true,'min'=>0],
             ['voice_mode','in','range'=>['manual','always','scheduled']],
             ['voice_retries','numerical','integerOnly'=>true,'min'=>0,'max'=>5],
             ['voice_interval','numerical','integerOnly'=>true,'min'=>1,'max'=>1440],

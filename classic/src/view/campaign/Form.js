@@ -70,6 +70,9 @@ Ext.define('MBilling.view.campaign.Form', {
                     name: 'name',
                     fieldLabel: t('Name')
                 }, {
+                    xtype: 'siplookup', name: 'voice_sip_id', displayField: 'voice_sip_name',
+                    fieldLabel: 'Outbound SIP account', ownerForm: me, allowBlank: false
+                }, {
                     name: 'callerid',
                     fieldLabel: t('CallerID'),
                     allowBlank: true
@@ -87,6 +90,16 @@ Ext.define('MBilling.view.campaign.Form', {
                                 voice = !type || type.getValue() == null || Number(type.getValue()) === 1;
                             value = voice ? value : 'scheduled';
                             field.setVisible(voice);
+                            var origin = me.down('[name=voice_sip_id]'),
+                                plan = me.down('[name=id_plan]'),
+                                caller = me.down('[name=callerid]');
+                            if (origin && plan && caller) {
+                                origin.setVisible(voice);
+                                origin.allowBlank = !voice;
+                                caller.setEmptyText(voice ? 'Blank uses SIP Caller ID' : '');
+                                plan.setVisible(!voice && !App.user.isClient);
+                                plan.allowBlank = voice || App.user.isClient;
+                            }
                             Ext.Array.each(['voice_retries','voice_interval'], function (key) {
                                 var item = me.down('[name=' + key + ']');
                                 if (item) { item.setVisible(voice); }
