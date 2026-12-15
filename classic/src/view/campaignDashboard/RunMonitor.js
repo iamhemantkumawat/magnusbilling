@@ -98,28 +98,29 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
         var contacts = grid('contacts', [
             ['destination','Number',175],['state','Contact status',140],['attempted','Last dial',170],
             ['attempts','Attempts'],['digits','Keys pressed',130],['route_type','Route'],
-            ['route_id','Target ID'],['route_result','Route status',165]
+            ['target_name','Transfer destination',190],['outcome','Transfer result',155],['route_result','Detail',150]
         ]);
         contacts.minHeight = 155;
         contacts.title = 'Contact details';
-        contacts.tbar = [{xtype: 'combo', fieldLabel: 'Show', labelWidth: 45, width: 265,
+        contacts.tbar = [{xtype: 'combo', itemId: 'contactFilter', fieldLabel: 'Show', labelWidth: 45, width: 265,
             editable: false, queryMode: 'local', value: 'all', valueField: 'field1', displayField: 'field2',
             store: [['all','All contacts'],['active','In flight'],['pending','Pending'],['answered','Answered'],
                 ['failed','Final failures'],['responses','Key responses'],['routes','Route attempts']],
             listeners: {select: function (box) { mode = box.getValue(); page = 0; refresh(true); }}},
             '->', {xtype: 'tbtext', text: 'Routing does not confirm pickup · Refreshes every 5 seconds'}];
-        win = module.add({
-            xtype: 'container', region: 'south', split: true, height: '65%', minHeight: 295,
+        // The Home dashboard also registers the generic container alias.
+        win = module.add(Ext.create('Ext.container.Container', {
+            region: 'south', split: true, height: '65%', minHeight: 295,
             layout: 'border', items: [runs, contacts],
             listeners: {destroy: function () { clearInterval(timer); version++; }}
-        });
+        }));
         win.inspect = function (row, selectedRun, filter) {
             version++;
             campaign = win.campaignId = row && row.getId();
             run = selectedRun || (row && row.get('runId'));
             mode = filter || 'all';
             history = page = 0;
-            win.down('combo').setValue(mode);
+            win.down('#contactFilter').setValue(mode);
             win.down('#runs').setTitle(row ? 'Run history · ' + Ext.String.htmlEncode(row.get('name')) : 'Select a campaign');
             win.down('#contacts').setTitle('Contact details');
             Ext.each(['runs','contacts'], function (id) {

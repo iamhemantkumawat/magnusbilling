@@ -431,24 +431,24 @@ class MassiveCall
 
                         $DidAgi                                  = new DidAgi();
                         $DidAgi->modelDestination[0]['id_queue'] = $forwardOption[1];
-                        $DidAgi->modelDid->did                   = $destination;
+                        $DidAgi->modelDid = (object)['did' => $destination];
 
                         $agi->set_variable("CALLERID(num)", $destination);
                         $agi->set_variable("CALLERID(name)", $modelPhoneNumber->name);
                         $MAGNUS->CallerID = $destination;
 
-                        QueueAgi::callQueue($agi, $MAGNUS, $CalcAgi, $DidAgi, 'torpedo');
+                        QueueAgi::callQueue($agi, $MAGNUS, $CalcAgi, $DidAgi, 'torpedo', 0, $voice ? $trackRoute : null);
                     } elseif ($forwardOptionType == 'ivr') {
 
                         $DidAgi                                = new DidAgi();
                         $DidAgi->modelDestination[0]['id_ivr'] = $forwardOption[1];
-                        $DidAgi->modelDid->did                 = $destination;
+                        $DidAgi->modelDid = (object)['did' => $destination];
 
                         $agi->set_variable("CALLERID(num)", $destination);
                         $agi->set_variable("CALLERID(name)", $modelPhoneNumber->name);
                         $MAGNUS->CallerID = $destination;
 
-                        IvrAgi::callIvr($agi, $MAGNUS, $CalcAgi, $DidAgi, 'torpedo_' . $modelPhoneNumber->id);
+                        IvrAgi::callIvr($agi, $MAGNUS, $CalcAgi, $DidAgi, 'torpedo_' . $modelPhoneNumber->id, $voice ? $trackRoute : null);
                     } elseif ($forwardOptionType == 'group') {
 
                         $agi->verbose("Call group " . $forwardOption[1], 25);

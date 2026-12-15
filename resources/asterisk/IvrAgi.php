@@ -21,7 +21,7 @@
 
 class IvrAgi
 {
-    public static function callIvr(&$agi, &$MAGNUS, &$CalcAgi, &$DidAgi = null, $type = 'ivr')
+    public static function callIvr(&$agi, &$MAGNUS, &$CalcAgi, &$DidAgi = null, $type = 'ivr', $reportRoute = null)
     {
 
         $agi->verbose("Ivr module", 5);
@@ -35,6 +35,7 @@ class IvrAgi
         $agi->verbose($sql, 25);
         $modelIvr = $agi->query($sql)->fetch(PDO::FETCH_OBJ);
         if (! isset($modelIvr->id)) {
+            if ($reportRoute) $reportRoute('IVR_MISSING');
             $agi->verboseEvent('DID', 'DID_IVR_MISSING', 'The DID route is configured as IVR, but no valid IVR is selected.', 1, [
                 'did' => isset($DidAgi->modelDid->did) ? $DidAgi->modelDid->did : '',
                 'ivrId' => isset($DidAgi->modelDestination[0]['id_ivr']) ? $DidAgi->modelDestination[0]['id_ivr'] : 0,
@@ -150,6 +151,7 @@ class IvrAgi
         }
 
         $agi->answer();
+        if ($reportRoute) $reportRoute('IVR_ENTERED');
 
         $continue  = true;
         $insertCDR = false;
@@ -227,6 +229,7 @@ class IvrAgi
 
                     $dialstatus = $agi->get_variable("DIALSTATUS");
                     $dialstatus = $dialstatus['data'];
+                    if ($reportRoute) $reportRoute($dialstatus ?: 'UNKNOWN');
                     $sql        = "SELECT * FROM pkg_sip WHERE name = '$modelSip->name' LIMIT 1";
                     $agi->verbose($sql, 25);
                     $modelSipForward = $agi->query($sql)->fetch(PDO::FETCH_OBJ);
@@ -297,6 +300,7 @@ class IvrAgi
 
                     $dialstatus = $agi->get_variable("DIALSTATUS");
                     $dialstatus = $dialstatus['data'];
+                    if ($reportRoute) $reportRoute($dialstatus ?: 'UNKNOWN');
                     $sql        = "SELECT * FROM pkg_sip WHERE name = '$modelSip->name' LIMIT 1";
                     $agi->verbose($sql, 25);
                     $modelSipForward = $agi->query($sql)->fetch(PDO::FETCH_OBJ);
@@ -347,6 +351,7 @@ class IvrAgi
                     $MAGNUS->run_dial($agi, $dialstr, $MAGNUS->agiconfig['dialcommand_param_call_2did']);
                     $dialstatus = $agi->get_variable("DIALSTATUS");
                     $dialstatus = $dialstatus['data'];
+                    if ($reportRoute) $reportRoute($dialstatus ?: 'UNKNOWN');
                     $insertCDR  = true;
                 } else if (preg_match("/custom/", $optionType)) // CUSTOM
                 {
@@ -356,15 +361,16 @@ class IvrAgi
                     $myres      = $MAGNUS->run_dial($agi, $optionValue);
                     $dialstatus = $agi->get_variable("DIALSTATUS");
                     $dialstatus = $dialstatus['data'];
+                    if ($reportRoute) $reportRoute($dialstatus ?: 'UNKNOWN');
                 } else if ($optionType == 'ivr') // QUEUE
                 {
                     $DidAgi->modelDestination[0]['id_ivr'] = $optionValue;
-                    IvrAgi::callIvr($agi, $MAGNUS, $CalcAgi, $DidAgi, $type);
+                    IvrAgi::callIvr($agi, $MAGNUS, $CalcAgi, $DidAgi, $type, $reportRoute);
                 } else if ($optionType == 'queue') // QUEUE
                 {
                     $insertCDR                               = false;
                     $DidAgi->modelDestination[0]['id_queue'] = $optionValue;
-                    QueueAgi::callQueue($agi, $MAGNUS, $CalcAgi, $DidAgi, $type, $startTime);
+                    QueueAgi::callQueue($agi, $MAGNUS, $CalcAgi, $DidAgi, $type, $startTime, $reportRoute);
                     $dialstatus = $CalcAgi->sessiontime > 0 ? 'ANSWER' : 'DONTCALL';
                 } else if (preg_match("/^number/", $optionType)) //envia para um fixo ou celular
                 {

@@ -21,7 +21,7 @@
 
 class QueueAgi
 {
-    public static function callQueue(&$agi, &$MAGNUS, &$CalcAgi, $DidAgi = null, $type = 'queue', $startTime = 0)
+    public static function callQueue(&$agi, &$MAGNUS, &$CalcAgi, $DidAgi = null, $type = 'queue', $startTime = 0, $reportRoute = null)
     {
         if ($agi->debugMode) {
             $queueId = isset($DidAgi->modelDestination[0]['id_queue'])
@@ -112,6 +112,31 @@ class QueueAgi
 
         $linha = exec(" egrep $MAGNUS->uniqueid /var/log/asterisk/queue_log | tail -1");
         $linha = explode('|', $linha);
+        if ($reportRoute) {
+            // The caller is already answered. Only an agent bridge proves queue pickup.
+            $event = (($linha[1] ?? '') === (string)$MAGNUS->uniqueid && ($linha[2] ?? '') === $queueName)
+                ? ($linha[4] ?? '') : '';
+            $result = 'UNKNOWN';
+            if (in_array($event, ['CONNECT','COMPLETEAGENT','COMPLETECALLER','TRANSFER','BLINDTRANSFER','ATTENDEDTRANSFER'], true)) {
+                $result = 'ANSWER';
+            } elseif (in_array($event, ['ABANDON','EXITWITHTIMEOUT','EXITEMPTY','EXITWITHKEY','JOINEMPTY','JOINUNAVAIL','FULL'], true)) {
+                $result = $event;
+            }
+            try {
+                $status = $agi->query(sprintf("SELECT status FROM pkg_queue_status WHERE id_queue=%d AND callId='%s' LIMIT 1",
+                    $modelQueue->id, preg_replace('/[^0-9.]/', '', (string)$MAGNUS->uniqueid)))->fetchColumn();
+                if ($status === 'answered') $result = 'ANSWER';
+                if ($result === 'UNKNOWN') {
+                    $code = $agi->get_variable('QUEUESTATUS')['data'] ?? '';
+                    if (in_array($code, ['TIMEOUT','FULL','JOINEMPTY','LEAVEEMPTY','JOINUNAVAIL','LEAVEUNAVAIL','BUSY'], true)) {
+                        $result = $code;
+                    }
+                }
+            } catch (Throwable $e) {
+                $agi->verbose('Queue transfer status unavailable', 1);
+            }
+            $reportRoute($result);
+        }
         $agi->verbose(print_r($linha, true), 25);
         if ($linha[4] == 'EXITWITHTIMEOUT') {
             if (strlen($modelQueue->max_wait_time_action)) {

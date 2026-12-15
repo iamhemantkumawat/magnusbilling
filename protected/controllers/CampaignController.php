@@ -578,11 +578,24 @@ class CampaignController extends Controller
         if ($filter) {
             $sql = "SELECT j.destination,j.state,j.attempts,j.dispatched attempted,
                 COALESCE(NULLIF(p.key_path,''), CONCAT_WS('',p.prompt_key,p.followup_key)) digits,
-                p.route_type,p.route_id,p.route_result
+                p.route_type, p.route_result,
+                CASE WHEN p.route_type IS NOT NULL THEN COALESCE(s.name,q.name,i.name,'Unavailable') END target_name,
+                CASE
+                    WHEN p.route_result IN ('ANSWER','ANSWERED') THEN 'Answered'
+                    WHEN p.route_result='BUSY' THEN 'Busy'
+                    WHEN p.route_result='NOANSWER' THEN 'No answer'
+                    WHEN p.route_result='IVR_ENTERED' THEN 'IVR reached'
+                    WHEN p.route_result IN ('REQUESTED','ROUTING') AND j.state='active' THEN 'In progress'
+                    WHEN p.route_result IN ('REQUESTED','ROUTING','UNKNOWN') THEN 'Unconfirmed'
+                    WHEN p.route_result IS NOT NULL THEN 'Failed'
+                END outcome
                 FROM pkg_campaign_run_contact j JOIN pkg_campaign_run r ON r.id=j.run_id
                 LEFT JOIN pkg_campaign_report p ON p.id=(SELECT MAX(x.id) FROM pkg_campaign_report x
                     WHERE x.id_campaign_run=j.run_id AND x.id_phonenumber=j.phone_id
                     AND x.id_user=j.user_id AND x.id_campaign=r.id_campaign)
+                LEFT JOIN pkg_sip s ON p.route_type='pjsip' AND s.id=p.route_id AND s.id_user=j.user_id
+                LEFT JOIN pkg_queue q ON p.route_type='queue' AND q.id=p.route_id AND q.id_user=j.user_id
+                LEFT JOIN pkg_ivr i ON p.route_type='ivr' AND i.id=p.route_id AND i.id_user=j.user_id
                 WHERE j.run_id=:run AND j.user_id=:owner AND r.id_campaign=:campaign AND $filter
                 ORDER BY (j.state='active') DESC,j.dispatched DESC,j.id DESC";
         }
