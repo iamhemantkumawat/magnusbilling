@@ -119,7 +119,7 @@ Ext.define('MBilling.view.campaign.Form', {
                     }
                 }, {
                     xtype: 'numberfield', name: 'voice_budget', fieldLabel: 'Pause after spend (0 = off)',
-                    value: 0, decimalPrecision: 6, decimalSeparator: '.', minValue: 0, maxValue: 999999999999,
+                    value: 0, allowDecimals: true, maxLength: 19, decimalPrecision: 6, decimalSeparator: '.', minValue: 0, maxValue: 999999999999,
                     allowExponential: false, allowBlank: false
                 }, {
                     xtype: 'numberfield', name: 'voice_retries', fieldLabel: 'Max retries',
