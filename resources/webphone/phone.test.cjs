@@ -20,7 +20,7 @@ function setup(options = {}) {
     const listeners = {};
     const opener = options.direct ? null : { postMessage() {} };
     const storage = new Map(options.saved ? [['mbilling.webphone.credentials', options.saved]] : []);
-    const window = { PhoneI18n: { t: value => value }, localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) }, isSecureContext: true, RTCPeerConnection: function () {}, opener, location: { origin: 'https://billing.test', hostname: 'billing.test' }, addEventListener(name, cb) { listeners[name] = cb; }, removeEventListener(name) { delete listeners[name]; } };
+    const window = { PhoneI18n: { t: value => value }, localStorage: { getItem: key => storage.get(key) || null, setItem: (key, value) => storage.set(key, value) }, isSecureContext: true, RTCPeerConnection: function () {}, opener, location: { hash: options.hash, origin: 'https://billing.test', hostname: 'billing.test' }, addEventListener(name, cb) { listeners[name] = cb; }, removeEventListener(name) { delete listeners[name]; } };
     const context = { window, navigator: { mediaDevices: {} }, document: { getElementById: element, createElement: () => ({ setAttribute() {} }) }, JsSIP: { UA, WebSocketInterface: function () {}, URI: { parse(value) { return /^sip:[^@]+@[^\s]+$/.test(value) ? { user: value.slice(4).split('@')[0], host: value.split('@')[1], scheme: 'sip', toString: () => value } : null; } } }, URL, MediaStream: class {}, setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {}, Date };
     vm.runInNewContext(fs.readFileSync(__dirname + '/phone.js', 'utf8'), context);
     element('server').value = 'wss://pbx.test/ws'; element('authUser').value = '1001'; element('password').value = 'secret';
@@ -74,4 +74,13 @@ test('invalid saved data does not connect and rejected login allows correction',
     assert.equal(p.element('settings').disabled, false);
     assert.equal(p.element('connect').disabled, false);
     assert.equal(p.storage.size, 0);
+});
+
+test('menu shortcut waits for manual login and leaves saved SIP credentials untouched', () => {
+    const saved = JSON.stringify({ username: 'other', password: 'previous' });
+    const p = setup({ direct: true, hash: '#manual', saved });
+    assert.equal(p.current(), undefined);
+    p.connect();
+    p.current().emit('registered');
+    assert.equal(p.storage.get('mbilling.webphone.credentials'), saved);
 });

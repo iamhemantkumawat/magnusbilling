@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <title><?php echo CHtml::encode(Yii::t('zii', 'WEBPHONE')); ?></title>
 <link rel="stylesheet" href="<?php echo CHtml::encode($assetBase . 'phone.css'); ?>">
-<script defer src="<?php echo CHtml::encode($assetBase . 'i18n.js?v=20260909-8'); ?>"></script><script defer src="<?php echo CHtml::encode($assetBase . 'vendor.js'); ?>"></script><script defer src="<?php echo CHtml::encode($assetBase . 'phone.js?v=20261215-1'); ?>"></script>
+<script defer src="<?php echo CHtml::encode($assetBase . 'i18n.js?v=20260909-8'); ?>"></script><script defer src="<?php echo CHtml::encode($assetBase . 'vendor.js'); ?>"></script><script defer src="<?php echo CHtml::encode($assetBase . 'phone.js?v=20261215-2'); ?>"></script>
 </head>
 <body data-ws-proxy="<?php echo WebphoneReadiness::proxyEnabled() ? '1' : '0'; ?>">
 <main>

@@ -7,6 +7,8 @@
     let ua = null, session = null, pcConfig = null, domain = '', timer = null;
     let audioContext = null, ringTimer = null;
     const audio = $('remoteAudio');
+    // The shared menu shortcut must never reuse another panel user's SIP login.
+    const manual = window.location.hash === '#manual';
     const storageKey = 'mbilling.webphone.credentials';
     let restoreTimer = null;
     function restoreAccount() {
@@ -137,7 +139,7 @@
             on('connecting', () => status('Conectando…'));
             on('connected', () => status('Conectado. Registrando conta SIP…'));
             on('registered', () => {
-                try { window.localStorage.setItem(storageKey, JSON.stringify({ username: username, password: config.password })); } catch (_) { /* Login also works when storage is unavailable. */ }
+                if (!manual) try { window.localStorage.setItem(storageKey, JSON.stringify({ username: username, password: config.password })); } catch (_) { /* Login also works when storage is unavailable. */ }
                 status('Registrado · pronto para chamadas'); render();
             });
             on('unregistered', () => { status('Conta SIP sem registro'); render(); });
@@ -219,6 +221,7 @@
     }
     render();
     // Give the selected panel account precedence over a previous saved account.
+    if (manual) return;
     if (window.opener) restoreTimer = setTimeout(restoreAccount, 2000);
     else restoreAccount();
 })();

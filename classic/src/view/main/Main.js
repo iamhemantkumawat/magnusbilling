@@ -92,6 +92,24 @@ Ext.define('MBilling.view.main.Main', {
             }]
         }, {
             reference: 'tabPanelMenu',
+            dockedItems: [{
+                xtype: 'toolbar',
+                dock: 'top',
+                items: [{
+                    xtype: 'button',
+                    flex: 1,
+                    iconCls: 'x-fa fa-phone',
+                    text: t('Webphone'),
+                    handler: function () {
+                        if (window.location.protocol !== 'https:') {
+                            Ext.Msg.alert(t('Webphone'), t('Open MagnusBilling using HTTPS to use the webphone.'));
+                            return;
+                        }
+                        window.open(new URL('index.php/webphone#manual', window.location.href).href,
+                            '_blank', 'noopener,noreferrer');
+                    }
+                }]
+            }],
             region: 'west',
             width: window.isTablet ? '100%' : 230,
             minWidth: 150,
