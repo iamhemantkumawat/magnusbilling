@@ -65,7 +65,7 @@ final class CampaignQueue
         return $sip;
     }
 
-    public function start($c, $automatic = false, $book = null)
+    public function start($c, $automatic = false, $book = null, $contacts = null)
     {
         $last = $this->sql("SELECT * FROM pkg_campaign_run WHERE id_campaign=? ORDER BY id DESC LIMIT 1", $c->id)->fetch(PDO::FETCH_OBJ);
         if ($last && (int)$last->id_user !== (int)$c->id_user) {
@@ -98,6 +98,18 @@ final class CampaignQueue
                 voice_sip_id,voice_sip_name,voice_caller,voice_budget)
                 VALUES(?,?,'queued',NOW(),'',?,?,?,?)", $c->id,$c->id_user,$sip->id,$sip->name,$sip->callerid,$c->voice_budget);
             $id = (int)$this->db->lastInsertId();
+            if ($contacts !== null) {
+                $this->sql("INSERT INTO pkg_phonebook(id_user,name,status) VALUES(?,?,1)", $c->id_user, 'Quick run ' . $id);
+                $book = (int)$this->db->lastInsertId();
+                foreach (array_chunk($contacts, 250) as $batch) {
+                    $values = [];
+                    foreach ($batch as $contact) {
+                        array_push($values, $book, $contact['number'], $contact['name']);
+                    }
+                    $this->sql("INSERT INTO pkg_phonenumber(id_phonebook,number,name,voice_consent,status) VALUES "
+                        . implode(',', array_fill(0, count($batch), '(?,?,?,1,1)')), ...$values);
+                }
+            }
             $this->sql("INSERT INTO pkg_campaign_run_contact(run_id,user_id,run_phonebook,phone_id,destination)
                 SELECT ?,?,?,MIN(p.id),TRIM(LEADING '+' FROM p.number)
                 FROM pkg_phonenumber p JOIN pkg_phonebook b ON b.id=p.id_phonebook

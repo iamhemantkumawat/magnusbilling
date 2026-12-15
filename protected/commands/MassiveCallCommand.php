@@ -28,7 +28,7 @@ class MassiveCallCommand extends ConsoleCommand
         if ($args) {
             throw new InvalidArgumentException('Use the campaign dashboard to start individual runs.');
         }
-        $end = time() + 55;
+        $end = time() + 59;
         $lastScan = 0;
         $next = [];
         do {
@@ -77,8 +77,16 @@ class MassiveCallCommand extends ConsoleCommand
             }
             if ($busy) {
                 usleep(250000);
+            } else {
+                // Keep the minute cron worker available without rescanning idle campaigns.
+                while (time() < $end) {
+                    sleep(2);
+                    if ($q->sql("SELECT 1 FROM pkg_campaign_run WHERE status IN ('queued','running') LIMIT 1")->fetchColumn()) {
+                        break;
+                    }
+                }
             }
-        } while ($busy && time() < $end);
+        } while (time() < $end);
     }
 
     private function dispatch($q,$campaign,$run,$config)

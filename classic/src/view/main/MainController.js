@@ -1,7 +1,7 @@
 Ext.define('MBilling.view.main.MainController', {
     extend: 'Ext.app.ViewController',
     alias: 'controller.main',
-    requires: ['Ext.Img', 'MBilling.view.campaignHistory.Module',
+    requires: ['Ext.Img', 'MBilling.view.campaignHistory.Module', 'MBilling.view.campaignSend.QuickRun',
         // this is the classic MAINcontroller 
         'Ext.layout.container.Accordion', 'Ext.tab.Panel', 'Ext.dashboard.Dashboard', 'MBilling.view.main.LoginController', 'MBilling.view.main.ImportWallpaper'
     ],
@@ -59,6 +59,8 @@ Ext.define('MBilling.view.main.MainController', {
                         action: item.action
                     });
                     if (item.module === 'campaigndashboard') {
+                        modules.push({text: 'Quick Campaign Run', iconCls: isMobileMenu ? '' : item.iconCls,
+                            module: 'quickrun', leaf: true, id: 'children-quickrun', action: item.action});
                         modules.push({text: 'Run History', iconCls: isMobileMenu ? '' : item.iconCls,
                             module: 'campaignhistory', leaf: true, id: 'children-campaignhistory', action: 'r'});
                     }

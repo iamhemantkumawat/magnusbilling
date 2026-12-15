@@ -639,6 +639,64 @@ class CampaignController extends Controller
         ]);
     }
 
+    private function quickContacts()
+    {
+        $this->checkActionAccess([], (new PhoneBook())->getModule(), 'canCreate');
+        $this->checkActionAccess([], (new PhoneNumber())->getModule(), 'canCreate');
+        $csv = $_POST['run_csv'];
+        if (!is_string($csv) || strlen($csv) > 524288 || !preg_match('//u', $csv) || isset($_POST['run_phonebook'])) {
+            throw new DomainException('Choose one UTF-8 CSV file up to 512 KB.');
+        }
+        $stream = fopen('php://memory', 'r+');
+        fwrite($stream, preg_replace('/^\xEF\xBB\xBF/', '', $csv));
+        rewind($stream);
+        $rows = [];
+        $line = 0;
+        while (($fields = fgetcsv($stream, 0, ',', '"', '')) !== false) {
+            $line++;
+            if ($fields === [null]) continue;
+            $number = trim($fields[0]);
+            $name = trim($fields[1] ?? '');
+            if ($line === 1 && in_array(strtolower($number), ['number','phone','phonenumber'], true)
+                && count($fields) <= 2 && in_array(strtolower($name), ['', 'name'], true)) continue;
+            if (count($fields) > 2 || !preg_match('/^\+?[1-9][0-9]{6,14}$/D', $number)
+                || !preg_match('/^[^[:cntrl:]]{0,40}$/uD', $name) || preg_match('/^[=+@-]/', $name)) {
+                throw new DomainException("Check CSV row $line. Use number,name with a country code and a name up to 40 characters.");
+            }
+            $number = ltrim($number, '+');
+            $rows[$number] = compact('number','name');
+            if (count($rows) > 10000) throw new DomainException('Use at most 10,000 contacts per file.');
+        }
+        fclose($stream);
+        if (!$rows) throw new DomainException('No contacts found.');
+        return array_values($rows);
+    }
+
+    public function actionQuickPreview()
+    {
+        $this->checkActionAccess([], $this->instanceModel->getModule(), 'canUpdate');
+        $campaign = $this->findAuthorizedCampaignForDispatch((int)($_POST['id'] ?? 0));
+        try {
+            if (!$campaign || (int)$campaign->type !== 1) throw new DomainException('Select a saved voice campaign.');
+            if (isset($_POST['run_csv'])) {
+                $rows = $this->quickContacts();
+                $total = count($rows);
+            } else {
+                $this->checkActionAccess([], (new PhoneNumber())->getModule(), 'canRead');
+                $q = new CampaignQueue(Yii::app()->db->getPdoInstance());
+                $book = (int)($_POST['run_phonebook'] ?? 0);
+                $from = " FROM pkg_phonenumber p JOIN pkg_phonebook b ON p.id_phonebook=b.id
+                    WHERE b.id=? AND b.id_user=? AND b.status=1 AND p.status=1 AND p.voice_consent=1";
+                $total = $q->sql("SELECT COUNT(*)".$from, $book, $campaign->id_user)->fetchColumn();
+                if (!$total) throw new DomainException('No active, consented contacts for this campaign owner.');
+                $rows = $q->sql("SELECT p.number,p.name".$from." ORDER BY p.id LIMIT 100", $book, $campaign->id_user)->fetchAll(PDO::FETCH_ASSOC);
+            }
+            echo json_encode(['success'=>true,'total'=>(int)$total,'rows'=>array_slice($rows,0,100)]);
+        } catch (DomainException $e) {
+            $this->campaignResponse(false, $e->getMessage(), 400);
+        }
+    }
+
     protected function dispatchCampaign($campaign)
     {
         if ((int) $campaign->type !== 1) {
@@ -649,12 +707,17 @@ class CampaignController extends Controller
         $queue = new CampaignQueue(Yii::app()->db->getPdoInstance());
         try {
             $book = null;
+            $contacts = null;
+            if (isset($_POST['run_csv'])) {
+                if (($_POST['confirm_consent'] ?? '') !== '1') throw new DomainException('Confirm voice consent first.');
+                $contacts = $this->quickContacts();
+            }
             if (isset($_POST['run_phonebook'])) {
                 $book = filter_var($_POST['run_phonebook'], FILTER_VALIDATE_INT);
                 if (!$book || $book<1) throw new DomainException('Choose a phonebook.');
             }
-            $id = $queue->locked(function () use ($queue, $campaign, $book) {
-                return $queue->start($campaign, false, $book);
+            $id = $queue->locked(function () use ($queue, $campaign, $book, $contacts) {
+                return $queue->start($campaign, false, $book, $contacts);
             });
             $this->campaignResponse(true, 'Queued for the next scheduler tick.', 200, CampaignRun::model()->findByPk($id));
         } catch (DomainException $e) {
