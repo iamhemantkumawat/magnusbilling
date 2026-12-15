@@ -68,7 +68,7 @@ Ext.define('MBilling.model.CallFailed', {
         type: 'string'
     }, {
         name: 'hangupcause',
-        type: 'int'
+        type: 'int', allowNull: true
     }, 'idPrefixdestination', 'idUserusername', 'idPlanname', 'idTrunktrunkcode', 'idServername', 'idCampaignname'],
     proxy: {
         type: 'uxproxy',
