@@ -63,6 +63,7 @@ class Campaign extends Model
     {
         $rules = [
             ['name, id_user', 'required'],
+            ['voice_preset','match','pattern'=>'/^(en-(US|GB|IN|AU)|hi-IN|it-IT|es-ES|de-DE|pt-(BR|PT)|tr-TR)$/D','allowEmpty'=>true],
             ['voice_flow','length','max'=>12000],
             ['voice_audio_key','match','pattern'=>'/^[0-9]?$/D','allowEmpty'=>true,'message'=>'Leave Key for Audio 2 blank or select one digit from 0 to 9.'],
             ['voice_budget','match','pattern'=>'/^[0-9]{1,12}([.][0-9]{1,6})?$/D'],

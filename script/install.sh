@@ -329,14 +329,26 @@ configure_pjsip_dns
 
 mkdir -p /var/www/html/mbilling
 cd /var/www/html/mbilling
-if ! wget -O MagnusBilling8-current.tar.gz https://magnusbilling.org/download/MagnusBilling8-current.tar.gz; then
-    echo "Unable to download MagnusBilling."
-    exit 1
-fi
-if ! tar xzf MagnusBilling8-current.tar.gz; then
-    echo "Unable to extract MagnusBilling."
-    exit 1
-fi
+# Install the tested CyberX build. Never fall back to the upstream application.
+apt_install python3-gtts sox libsox-fmt-mp3 espeak-ng || exit 1
+/usr/bin/python3 -I -c 'import gtts' || exit 1
+(
+    set -eu
+    base="${CYBERX_RELEASE_BASE_URL:-https://github.com/iamhemantkumawat/magnusbilling/releases/download/cyberx-v2026.12.15-gtts1}"
+    archive="${CYBERX_PACKAGE_NAME:-MagnusBilling8-CyberX-current.tar.gz}"
+    stage=$(mktemp -d)
+    trap 'rm -rf "$stage"' EXIT
+    cd "$stage"
+    curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$base/$archive" -o package.tgz
+    curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 "$base/$archive.sha256" -o checksum
+    digest=$(awk 'NR == 1 {print $1}' checksum)
+    [[ "$digest" =~ ^[a-fA-F0-9]{64}$ ]]
+    echo "$digest  package.tgz" | sha256sum -c -
+    tar xzf package.tgz --no-same-owner -C /var/www/html/mbilling
+    test -s /var/www/html/mbilling/script/database.sql
+    grep -q 'gTTS' /var/www/html/mbilling/resources/asterisk/CampaignSpeech.php
+)
+if [ $? -ne 0 ]; then echo 'Custom package installation failed.'; exit 1; fi
 
 
 echo
@@ -347,7 +359,7 @@ cd /usr/src
 rm -rf asterisk*
 clear
 
-wget https://raw.githubusercontent.com/magnussolution/magnusbilling/source/script/asterisk-20.9.2.tar.gz
+cp /var/www/html/mbilling/script/asterisk-20.9.2.tar.gz . || exit 1
 tar xzvf asterisk-20.9.2.tar.gz
 rm -rf asterisk-20.9.2.tar.gz
 cd asterisk-*
@@ -800,7 +812,7 @@ echo "
 1 23 * * * php /var/www/html/mbilling/cron.php PlanCheck
 0 2 * * * php /var/www/html/mbilling/cron.php Backup
 0 4 * * * /var/www/html/mbilling/protected/commands/clear_memory
-30 1 * * * /var/www/html/mbilling/protected/commands/update.sh
+
 */2 * * * * flock -n /tmp/SummaryTablesCdr.lock php /var/www/html/mbilling/cron.php SummaryTablesCdr
 */3 * * * * php /var/www/html/mbilling/cron.php PhoneBooksReprocess
 * * * * * php /var/www/html/mbilling/cron.php statussystem
@@ -1067,7 +1079,8 @@ systemctl enable fail2ban.service
 systemctl restart fail2ban.service 
 iptables -L -v
 
-php /var/www/html/mbilling/cron.php updatemysql
+php /var/www/html/mbilling/cron.php updatemysql || exit 1
+mariadb --protocol=socket mbilling -e "INSERT IGNORE INTO pkg_voice_tts (id,engine,voice,model) VALUES (1,'gtts','en-US','')" || exit 1
 
 
 
@@ -1136,7 +1149,10 @@ done
 
 chown -R asterisk:asterisk /var/www/html/mbilling/resources/asterisk
 chmod +x /var/www/html/mbilling/resources/asterisk/mbilling.php
-chmod 500 /var/www/html/mbilling/resources/asterisk
+chmod 510 /var/www/html/mbilling/resources/asterisk
+chmod 440 /var/www/html/mbilling/resources/asterisk/CampaignSpeech.php
+install -d -m 0700 -o asterisk -g asterisk /var/cache/mbilling-gtts
+echo 'd /var/cache/mbilling-gtts 0700 asterisk asterisk 1d' > /etc/tmpfiles.d/mbilling-gtts.conf
 chmod 500 /var/www/html/mbilling/resources/asterisk/mbilling.php
 
 
@@ -1225,7 +1241,7 @@ echo ===============================================================
 echo 
 
 chmod +x /var/www/html/mbilling/protected/commands/*.sh
-/var/www/html/mbilling/protected/commands/update.sh
+# Manual releases only. No upstream updater on CyberX installations.
 
 
 p4_proc()

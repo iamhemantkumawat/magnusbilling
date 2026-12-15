@@ -402,7 +402,7 @@ Ext.define('MBilling.view.campaign.Form', {
                 title: 'TTS',
                 items: [{
                     xtype: 'component', padding: 10,
-                    html: 'Text replaces the corresponding recording. Use %name% for the contact name. Enter 3–200 characters per prompt.'
+                    html: 'gTTS sends text to Google. Text replaces the corresponding recording. Use %name% for the contact name. Enter 3–200 characters per prompt.'
                 }, {
                     xtype: 'textareafield', grow: true, minLength: 3,
                     name: 'tts_audio',
@@ -448,9 +448,12 @@ Ext.define('MBilling.view.campaign.Form', {
         ['tts_audio2','tts_audio'].forEach(function (name, index) {
             speech.items.splice(index ? 2 : 3, 0, {
                 xtype: 'button', text: index ? '▶ Play Audio 1 TTS' : '▶ Play Audio 2 TTS',
-                handler: function () { me.previewSpeech(me.getForm().findField(name).getValue()); }
+                handler: function () { me.previewSpeech(me.getForm().findField(name).getValue(), '', me.getForm().findField('voice_preset').getValue()); }
             });
         });
+        speech.items.splice(1,0,{xtype: 'combo', name: 'voice_preset', fieldLabel: 'gTTS voice',
+            store: me.speechPresets(), queryMode: 'local', editable: false, allowBlank: true,
+            emptyText: 'Use system voice', value: '', displayField: 'field2', valueField: 'field1'});
         prompts.items = prompts.items.concat(speech.items);
         contacts.items.unshift({xtype: 'component', margin: '0 0 12',
             html: 'Select one or more contact lists. Voice calls require recorded consent. Duplicate numbers are combined for each run.'});
@@ -464,15 +467,24 @@ Ext.define('MBilling.view.campaign.Form', {
         Ext.Array.each(steps, function (step) { step.scrollable = true; });
         me.callParent(arguments);
     },
-    previewSpeech: function (text, engine) {
+    speechPresets: function () {
+        var presets = [['','Use system voice']];
+        Ext.Object.each({'en-US':'English (US)','en-GB':'English (UK)','en-IN':'English (India)','en-AU':'English (Australia)',
+            'hi-IN':'Hindi (India)','it-IT':'Italian','es-ES':'Spanish (Spain)','de-DE':'German',
+            'pt-BR':'Portuguese (Brazil)','pt-PT':'Portuguese (Portugal)','tr-TR':'Turkish'}, function (code, label) {
+            presets.push([code,label]);
+        });
+        return presets;
+    },
+    previewSpeech: function (text, engine, preset) {
         if (!text || !text.trim()) return Ext.Msg.alert('Speech', 'Enter a message to preview.');
-        if (engine && engine !== 'local') return Ext.Msg.alert('Speech', 'Choose free local speech for preview.');
+        if (engine && engine !== 'local' && engine !== 'gtts') return Ext.Msg.alert('Speech', 'Select gTTS or local speech for preview.');
         Ext.Ajax.request({
             url: 'index.php/campaign/previewSpeech', method: 'POST',
-            params: {text: text, engine: engine || ''},
+            params: {text: text, engine: engine || '', preset: preset || ''},
             callback: function (options, ok, response) {
                 var data = ok && Ext.decode(response.responseText, true);
-                if (!data || !data.audio) return Ext.Msg.alert('Speech', 'Preview requires free local speech in Configuration.');
+                if (!data || !data.audio) return Ext.Msg.alert('Speech', 'Preview unavailable. Check the speech engine in Configuration and try again.');
                 var player = document.createElement('audio');
                 player.controls = true;
                 player.src = 'data:audio/wav;base64,' + data.audio;
@@ -506,15 +518,18 @@ Ext.define('MBilling.view.campaign.Form', {
                     title: 'Campaign speech settings', modal: true, width: 440, layout: 'fit',
                     items: [{xtype: 'form', bodyPadding: 16, defaults: {anchor: '100%', labelWidth: 100},
                         items: [
-                            {xtype: 'component', html: 'Applies to all voice campaigns. ElevenLabs uses the server API key. Blank IDs use the server defaults.', margin: '0 0 14'},
+                            {xtype: 'component', html: 'gTTS sends text to Google. Accents depend on availability. Voice ID and Model ID apply to ElevenLabs only.', margin: '0 0 14'},
                             {xtype: 'combo', name: 'engine', fieldLabel: 'Engine', editable: false, queryMode: 'local',
-                                store: [['default','System default'],['local','Free local speech (English)'],['elevenlabs','ElevenLabs']], value: cfg.engine || 'default'},
-                            {xtype: 'textfield', name: 'voice', fieldLabel: 'Voice ID', value: cfg.voice || '', minLength: 10, maxLength: 40},
+                                store: [['default','System default'],['gtts','Google Translate (gTTS)'],['local','Free local speech (English)'],['elevenlabs','ElevenLabs']], value: cfg.engine || 'default'},
+                            {xtype: 'combo', name: 'preset', fieldLabel: 'gTTS default', queryMode: 'local', editable: false,
+                                store: me.speechPresets().slice(1), value: cfg.engine === 'gtts' ? cfg.voice : 'en-US'},
+                            {xtype: 'textfield', name: 'sample', fieldLabel: 'Test text', submitValue: false, maxLength: 200, value: 'Welcome. This is a sample voice message.'},
+                            {xtype: 'textfield', name: 'voice', fieldLabel: 'Voice ID', value: cfg.engine === 'gtts' ? '' : cfg.voice || '', minLength: 10, maxLength: 40},
                             {xtype: 'textfield', name: 'model', fieldLabel: 'Model ID', value: cfg.model || '', minLength: 3, maxLength: 40}
                         ]
                     }],
                     buttons: [{text: 'Play sample', handler: function () {
-                        me.previewSpeech('Welcome. This is a sample voice message.', win.down('[name=engine]').getValue());
+                        me.previewSpeech(win.down('[name=sample]').getValue(), win.down('[name=engine]').getValue(), win.down('[name=preset]').getValue());
                     }}, {text: 'Save speech settings', handler: function () {
                         var settings = win.down('form').getForm();
                         if (!settings.isValid()) return;

@@ -497,13 +497,19 @@ class CampaignController extends Controller
     {
         $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
         $text = trim((string)($_POST['text'] ?? ''));
-        $engine = Yii::app()->db->createCommand('SELECT engine FROM pkg_voice_tts WHERE id=1')->queryScalar();
-        if ($engine !== 'local' && !($this->voiceRoot() && ($_POST['engine'] ?? '') === 'local')) {
-            throw new CHttpException(400, 'Select local speech first.');
+        $cfg = Yii::app()->db->createCommand('SELECT engine,voice FROM pkg_voice_tts WHERE id=1')->queryRow();
+        $engine = $this->voiceRoot() && !empty($_POST['engine']) ? $_POST['engine'] : ($cfg['engine'] ?? '');
+        if (!in_array($engine,['local','gtts'],true) || !$text || mb_strlen($text)>200) {
+            throw new CHttpException(400, 'Select a supported preview engine and enter up to 200 characters.');
         }
-        if ($text === '' || mb_strlen($text)>200) throw new CHttpException(400, 'Enter up to 200 characters.');
         require_once dirname(__DIR__,2).'/resources/asterisk/CampaignSpeech.php';
-        $file = CampaignSpeech::render(str_replace('%name%', 'Alex', $text));
+        $preset = ($_POST['preset'] ?? '') ?: ($cfg['engine']==='gtts' ? $cfg['voice'] : 'en-US');
+        if ($engine==='gtts' && !CampaignSpeech::valid($preset)) throw new CHttpException(400,'Invalid preset');
+        try {
+            $file = CampaignSpeech::render(str_replace('%name%', 'Alex', $text), $engine==='gtts' ? $preset : '', true);
+        } catch (RuntimeException $e) {
+            throw new CHttpException(503,'Speech preview unavailable');
+        }
         header('Cache-Control: no-store');
         echo json_encode(['audio'=>base64_encode(file_get_contents($file.'.wav'))]);
     }
@@ -516,7 +522,13 @@ class CampaignController extends Controller
         $engine = (string)($_POST['engine'] ?? '');
         $voice = trim((string)($_POST['voice'] ?? ''));
         $model = trim((string)($_POST['model'] ?? ''));
-        if (!in_array($engine, ['default','local','elevenlabs'], true) ||
+        if ($engine === 'gtts') {
+            require_once dirname(__DIR__,2).'/resources/asterisk/CampaignSpeech.php';
+            $voice = (string)($_POST['preset'] ?? '');
+            if (!CampaignSpeech::valid($voice)) throw new CHttpException(400,'Invalid preset');
+            $model = '';
+        }
+        if (!in_array($engine, ['default','local','gtts','elevenlabs'], true) ||
             !preg_match('/^(?:[a-zA-Z0-9_-]{10,40})?$/D', $voice) ||
             !preg_match('/^(?:[a-zA-Z0-9_-]{3,40})?$/D', $model)) {
             throw new CHttpException(400, 'Invalid speech settings');

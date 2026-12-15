@@ -177,6 +177,9 @@ class MassiveCall
 
             if ($voice && (strlen((string)$modelCampaign->tts_audio) || strlen((string)$modelCampaign->tts_audio2))) {
                 $settings = $agi->query('SELECT engine,voice,model FROM pkg_voice_tts WHERE id=1')->fetch(PDO::FETCH_OBJ);
+                if ($settings && $settings->engine === 'gtts') {
+                    $MAGNUS->config['global']['campaign_gtts'] = $modelCampaign->voice_preset ?: ($settings->voice ?: 'en-US');
+                }
                 if ($settings && $settings->engine === 'local') {
                     $MAGNUS->config['global']['campaign_local_speech'] = true;
                 }
