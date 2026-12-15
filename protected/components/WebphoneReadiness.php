@@ -19,7 +19,7 @@ class WebphoneReadiness
             || !preg_match('/^res_pjsip_transport_websocket\.so\s+.*\bRunning\b/m', $sipWebsocket['data'])) {
             return 'modules';
         }
-        $proxy = self::proxyEnabled() && preg_match('/^HTTP Server Enabled and Bound to 127[.]0[.]0[.]1:8088\s*$/m', $http['data']);
+        $proxy = self::proxyEnabled() && preg_match('/^(?:HTTP )?Server Enabled and Bound to 127[.]0[.]0[.]1:8088\s*$/m', $http['data']);
         if ((!$proxy && !preg_match('/^HTTPS Server Enabled and Bound to [^\r\n]+:8089\s*$/m', $http['data']))
             || !preg_match('~^/ws\s+=>~m', $http['data'])) {
             return 'https';

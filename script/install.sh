@@ -334,7 +334,7 @@ apt_install python3-gtts sox libsox-fmt-mp3 espeak-ng || exit 1
 /usr/bin/python3 -I -c 'import gtts' || exit 1
 (
     set -eu
-    base="${CYBERX_RELEASE_BASE_URL:-https://github.com/iamhemantkumawat/magnusbilling/releases/download/cyberx-v2026.12.15-hybrid1}"
+    base="${CYBERX_RELEASE_BASE_URL:-https://github.com/iamhemantkumawat/magnusbilling/releases/download/cyberx-v2026.12.15-hybrid2}"
     archive="${CYBERX_PACKAGE_NAME:-MagnusBilling8-CyberX-current.tar.gz}"
     stage=$(mktemp -d)
     trap 'rm -rf "$stage"' EXIT
