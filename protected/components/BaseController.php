@@ -394,6 +394,16 @@ class BaseController extends CController
         $this->filter = $this->extraFilter($filter);
     }
 
+    public function restrictPortalReads($owner)
+    {
+        $this->trustedFilter = strtolower($this->getId()) === 'phonenumber'
+            ? 't.id_phonebook IN (SELECT id FROM pkg_phonebook WHERE id_user=' . (int)$owner . ')'
+            : 't.id_user=' . (int)$owner;
+        if (!empty($_POST['id']) && strtolower($_POST['action']) === 'read') {
+            $this->trustedFilter .= ' AND t.id=' . (int)$_POST['id'];
+        }
+    }
+
     public function readModel()
     {
         if (isset($_GET['log2'])) {

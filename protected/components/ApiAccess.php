@@ -72,6 +72,25 @@ class ApiAccess
             if (isset($modelUser->id)) {
 
                 $this->checkPermissions($modelApi, $baseController);
+                try {
+                    $client = PortalScope::resolve($modelApi, $baseController->getId(),
+                        Yii::app()->request->getPathInfo(), $_POST);
+                } catch (DomainException $e) {
+                    http_response_code(403);
+                    exit('Portal access denied');
+                }
+                if ($client !== null) {
+                    $modelUser = $client;
+                    unset($_POST['portal_user_id']);
+                    $_REQUEST = $_POST;
+                    Yii::app()->session->clear();
+                    // Keep the delegated identity in memory for this request only.
+                    if (session_status() === PHP_SESSION_ACTIVE) {
+                        session_write_close();
+                    }
+                    $baseController->restrictPortalReads((int)$client->id);
+                }
+
 
                 if (isset($_POST['createUser'])) {
                     $this->createUser($baseController);
