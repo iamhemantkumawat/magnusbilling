@@ -1,7 +1,7 @@
 Ext.define('MBilling.view.main.MainController', {
     extend: 'Ext.app.ViewController',
     alias: 'controller.main',
-    requires: ['Ext.Img',
+    requires: ['Ext.Img', 'MBilling.view.campaignHistory.Module',
         // this is the classic MAINcontroller 
         'Ext.layout.container.Accordion', 'Ext.tab.Panel', 'Ext.dashboard.Dashboard', 'MBilling.view.main.LoginController', 'MBilling.view.main.ImportWallpaper'
     ],
@@ -58,6 +58,10 @@ Ext.define('MBilling.view.main.MainController', {
                         children: me.formatSubModuleStandard(item.rows, isMobileMenu),
                         action: item.action
                     });
+                    if (item.module === 'campaigndashboard') {
+                        modules.push({text: 'Run History', iconCls: isMobileMenu ? '' : item.iconCls,
+                            module: 'campaignhistory', leaf: true, id: 'children-campaignhistory', action: 'r'});
+                    }
                 }, me);
             }
             menuText = (menuItem.text.indexOf('t(') !== -1) ? eval(menuItem.text) : menuItem.text;

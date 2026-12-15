@@ -165,7 +165,7 @@ Ext.define('MBilling.view.campaignDashboard.List', {
         var row = store.getById(report.campaignId) || store.first();
         this.updateControls(row);
         if (row) this.getSelectionModel().select(row, false, true);
-        if (!row || report.campaignId !== row.getId()) report.inspect(row, null, 'all');
+        if (!row || report.campaignId !== row.getId() || Number(report.runId || 0) !== Number(row.get('runId') || 0)) report.inspect(row, null, 'all');
     },
     onLoadStore: function() {
         var me = this;

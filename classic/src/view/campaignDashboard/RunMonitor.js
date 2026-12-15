@@ -24,11 +24,11 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
         if (list.store.isLoading()) list.mon(list.store, 'load', selectRun, list, {single: true});
         else list.store.load({callback: selectRun});
     },
-    attach: function (module) {
+    attach: function (module, historyView) {
         var campaign, run, pinned = false, lastHistory = 0, admin = !!App.user.isAdmin;
         var labels = {all: 'All numbers', active: 'Live calls', one: 'Pressed 1', responses: 'All keys',
             routes: 'Transfers', failed: 'Failed', pending: 'Waiting', answered: 'Answered'};
-        if (admin) labels.network = 'All live campaigns';
+        if (admin && !historyView) labels.network = 'All live campaigns';
         var win, timer, version = 0, pending = 0, history = 0, page = 0, mode = 'all';
         function grid(id, columns, size) {
             return {
@@ -77,7 +77,7 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
                 }});
         }
         function refresh(clear) {
-            if ((!campaign && mode !== 'network') || win.destroyed) return;
+            if ((!historyView && !campaign && mode !== 'network') || win.destroyed) return;
             if (clear) {
                 var contactsPanel = win.down('#contacts');
                 contactsPanel.getStore().removeAll();
@@ -91,8 +91,13 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
                 request('contacts','runDetails',{id_run: run || 0, mode: mode, offset: page * 50}, page, token);
             }
             if (mode === 'network') return detail();
-            if (run && Date.now() - lastHistory < 15000) return detail();
-            request('runs','runHistory',{id: campaign, offset: history * 25}, history, token, function (panel) {
+            if (!historyView) {
+                if (Number(run) > 0) return detail();
+                win.down('#contacts').setTitle('No runs yet');
+                return;
+            }
+            if (run && lastHistory) return detail();
+            request('runs','runHistory',{id: 0, offset: history * 25}, history, token, function (panel) {
                 lastHistory = Date.now();
                 var store = panel.getStore(), row = (pinned && store.findRecord('id', String(run), 0, false, true, true)) || store.first();
                 if (!row) {
@@ -108,12 +113,21 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
             });
         }
         var runs = grid('runs', [
-            ['id','Run',65],['started_at','Started',165],['status','Status'],['total_numbers','Contacts'],
+            ['id','Run',65],['campaign','Campaign',155],['started_at','Started',165],['status','Status'],['total_numbers','Contacts'],
             ['queued_count','Dialed'],['active_count','In flight'],['answered_count','Answered'],
             ['failed_attempts','Failed attempts',130],['failed_count','Final failures',115],
             ['remaining_count','Remaining'],['responses','Key responses',125],['routed','Route attempts',135],
             ['voice_spent','Total sell',125],['retry_count','Retries']
         ], '38%');
+        if (admin) {
+            runs.store.fields.unshift('username');
+            runs.columns.unshift({text: 'User', dataIndex: 'username', width: 125, sortable: false,
+                renderer: Ext.util.Format.htmlEncode});
+        }
+        runs.tbar = [{text: 'Refresh history', handler: function () {
+            lastHistory = 0;
+            refresh(true);
+        }}];
         runs.minHeight = 138;
         runs.title = 'Run history · Select a row to inspect contacts';
         runs.listeners = {itemclick: function (g, row) {
@@ -141,7 +155,7 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
             refresh(true);
         }
         var shortcuts = ['active','one','responses','routes'];
-        if (admin) shortcuts.unshift('network');
+        if (admin && !historyView) shortcuts.unshift('network');
         var buttons = shortcuts.map(function (key) {
             return {text: labels[key], reportMode: key, enableToggle: true,
                 handler: function () { choose(key); }};
@@ -153,23 +167,23 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
         contacts.tbar = {enableOverflow: true, items: buttons};
         // The Home dashboard also registers the generic container alias.
         win = module.add(Ext.create('Ext.container.Container', {
-            region: 'south', split: true, height: '65%', minHeight: 295,
-            layout: 'border', items: [runs, contacts],
+            region: historyView ? 'center' : 'south', split: !historyView, height: historyView ? undefined : '65%', minHeight: 175,
+            layout: 'border', items: historyView ? [runs, contacts] : [contacts],
             listeners: {destroy: function () { clearTimeout(timer); version++; }}
         }));
         win.inspect = function (row, selectedRun, filter) {
             version++;
             campaign = win.campaignId = row && row.getId();
-            run = selectedRun || (row && row.get('runId'));
+            run = win.runId = selectedRun || (row && row.get('runId'));
             pinned = false;
             lastHistory = 0;
             mode = filter || 'all';
             if (mode === 'all' && row && (Number(row.get('runActive')) || row.get('runStatus') === 'running')) mode = 'active';
             history = page = 0;
             win.down('#contactFilter').setValue(mode);
-            win.down('#runs').setTitle(row ? 'Run history · ' + Ext.String.htmlEncode(row.get('name')) : 'Select a campaign');
+
             win.down('#contacts').setTitle('Contact details');
-            Ext.each(['runs','contacts'], function (id) {
+            Ext.each(['contacts'], function (id) {
                 var grid = win.down('#' + id);
                 grid.getStore().removeAll();
                 grid.down('#prev').disable();
@@ -184,7 +198,8 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
             var list = module.down('campaigndashboardlist');
             timer = setTimeout(tick, Math.max(5, Number(list && list.refreshTime) || 5) * 1000);
         }
-        timer = setTimeout(tick, 5000);
+        if (historyView) refresh(true);
+        else timer = setTimeout(tick, 5000);
         return win;
     }
 });

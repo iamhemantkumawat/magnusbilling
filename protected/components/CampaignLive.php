@@ -27,7 +27,8 @@ class CampaignLive
     private static function snapshot()
     {
         // One local AMI read per three seconds across all dashboard viewers.
-        $file = @fopen(Yii::app()->runtimePath.'/campaign-bridges.json', 'c+');
+        $scope = PHP_SAPI === 'cli' ? 'cli' : 'web';
+        $file = @fopen(Yii::app()->runtimePath.'/campaign-bridges-'.$scope.'.json', 'c+');
         if (!$file) return [];
         try {
             if (!flock($file, LOCK_EX | LOCK_NB)) return [];

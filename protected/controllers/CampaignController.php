@@ -529,13 +529,15 @@ class CampaignController extends Controller
     public function actionRunHistory()
     {
         $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
-        $campaign = $this->findAuthorizedCampaignForDispatch((int)($_POST['id'] ?? 0));
-        if (!$campaign) {
-            $this->campaignResponse(false, 'Campaign unavailable', 404);
-            return;
+        $params = [];
+        $condition = '1=1';
+        if (!empty($_POST['id'])) {
+            $condition = 't.id=:campaign';
+            $params[':campaign'] = (int)$_POST['id'];
         }
+        $this->scopeCampaignOwner($condition, $params);
         $offset = max(0, (int)($_POST['offset'] ?? 0));
-        $sql = "SELECT r.id,r.started_at,r.status,r.total_numbers,r.queued_count,r.active_count,
+        $sql = "SELECT t.name campaign,u.username,r.id,r.started_at,r.status,r.total_numbers,r.queued_count,r.active_count,
             r.answered_count,r.failed_count,r.remaining_count,r.retry_count,r.voice_spent,
             (SELECT COUNT(*) FROM pkg_cdr_failed f WHERE f.id_campaign_run=r.id AND f.id_user=r.id_user
                 AND f.id_campaign=r.id_campaign AND f.sipiax=5) failed_attempts,
@@ -544,9 +546,10 @@ class CampaignController extends Controller
                 OR p.key_path<>'')) responses,
             (SELECT COUNT(*) FROM pkg_campaign_report p WHERE p.id_campaign_run=r.id AND p.id_user=r.id_user
                 AND p.id_campaign=r.id_campaign AND p.route_type IS NOT NULL) routed
-            FROM pkg_campaign_run r WHERE r.id_campaign=:campaign AND r.id_user=:owner
+            FROM pkg_campaign_run r JOIN pkg_campaign t ON t.id=r.id_campaign AND t.id_user=r.id_user
+            JOIN pkg_user u ON u.id=r.id_user WHERE $condition
             ORDER BY r.id DESC LIMIT 26 OFFSET $offset";
-        $rows = Yii::app()->db->createCommand($sql)->queryAll(true, [':campaign'=>$campaign->id, ':owner'=>$campaign->id_user]);
+        $rows = Yii::app()->db->createCommand($sql)->queryAll(true, $params);
         echo json_encode(['success'=>true, 'more'=>count($rows)>25, 'rows'=>array_slice($rows,0,25)]);
     }
 
@@ -704,6 +707,15 @@ class CampaignController extends Controller
         $condition = 't.id = :campaignId';
         $params    = [':campaignId' => (int) $idCampaign];
 
+        $this->scopeCampaignOwner($condition, $params);
+        return Campaign::model()->find([
+            'condition' => $condition,
+            'params'    => $params,
+        ]);
+    }
+
+    private function scopeCampaignOwner(&$condition, &$params)
+    {
         if (Yii::app()->session['isClient']) {
             $condition .= ' AND t.id_user = :authenticatedUser';
             $params[':authenticatedUser'] = (int) Yii::app()->session['id_user'];
@@ -722,10 +734,5 @@ class CampaignController extends Controller
         } else {
             $condition .= ' AND 1 = 0';
         }
-
-        return Campaign::model()->find([
-            'condition' => $condition,
-            'params'    => $params,
-        ]);
     }
 }
