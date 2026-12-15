@@ -98,9 +98,13 @@ class CampaignController extends Controller
             }
         }
 
+        // Older cached clients submit the displayed hints as real values.
+        if (($values['callerid'] ?? '') === 'Blank uses SIP Caller ID') {
+            $values['callerid'] = '';
+        }
         if (array_key_exists('voice_audio_key', $values)) {
             $key = trim((string)$values['voice_audio_key']);
-            $values['voice_audio_key'] = in_array($key, ['', 'null', 'undefined'], true) ? null : $key;
+            $values['voice_audio_key'] = in_array($key, ['', 'null', 'undefined', 'Blank for standard playback'], true) ? null : $key;
         }
         if (!empty($values['voice_flow']) && !is_string($values['voice_flow'])) {
             throw new CHttpException(400, 'Invalid menu');

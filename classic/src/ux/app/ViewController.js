@@ -341,6 +341,7 @@ Ext.define('Ext.ux.app.ViewController', {
             value: me.formPanel.idRecord
         });
         me.formPanel.getForm().submit({
+            submitEmptyText: !me.formPanel.isXType('campaignform'),
             url: me.store.getProxy().api.create,
             params: params,
             scope: me,
