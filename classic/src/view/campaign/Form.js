@@ -542,9 +542,9 @@ Ext.define('MBilling.view.campaign.Form', {
             items: [
                 {xtype: 'component', margin: '0 0 12', html: 'Leave the path blank for a library greeting. Otherwise Audio 1 plays first. Example: add a recording at 1, then a queue at 12 for callers who press 1 then 2. Unmapped keys and timeouts end the call.'},
                 {xtype: 'textfield', itemId: 'digits', fieldLabel: 'Key path', emptyText: 'Greeting', regex: /^[0-9]{0,8}$/},
-                {xtype: 'combo', itemId: 'kind', fieldLabel: 'Action', store: actions, value: 'play', queryMode: 'local', editable: false,
-                    listeners: {change: function (box, value) { if (target) setTargets(value); }}},
-                {xtype: 'combo', itemId: 'target', fieldLabel: 'Destination', displayField: 'name', valueField: 'id',
+                {xtype: 'combo', itemId: 'kind', loadStore: Ext.emptyFn, fieldLabel: 'Action', store: actions, value: 'play', queryMode: 'local', editable: false,
+                    listeners: {select: function (box) { setTargets(box.getValue()); }}},
+                {xtype: 'combo', itemId: 'target', loadStore: Ext.emptyFn, fieldLabel: 'Destination', displayField: 'name', valueField: 'id',
                     store: {fields: ['id','name'], data: []}, queryMode: 'local', forceSelection: true, minChars: 0,
                     emptyText: 'Search this account', listConfig: {getInnerTpl: function () { return '{name:htmlEncode}'; }}},
                 {xtype: 'toolbar', items: [{text: 'Add / replace', handler: function () { change(false); }},
@@ -554,7 +554,7 @@ Ext.define('MBilling.view.campaign.Form', {
                         {text: 'Destination', dataIndex: 'label', flex: 1, renderer: Ext.String.htmlEncode}],
                     listeners: {itemclick: function (view, row) {
                         var key = row.get('key'), parts = flow[key].split(':');
-                        path.setValue(key.slice(1)); kind.setValue(parts.shift()); target.setValue(parts.join(':') || null);
+                        path.setValue(key.slice(1)); kind.setValue(parts.shift()); setTargets(kind.getValue()); target.setValue(parts.join(':') || null);
                     }}}
             ],
             buttons: [{text: 'Cancel', handler: function () { win.close(); }}, {text: 'Apply to campaign', handler: function () {
