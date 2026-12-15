@@ -58,14 +58,23 @@ class CampaignLive
         }
         $allowed = [];
         if ($names) {
+            $browserIds = [];
+            foreach ($names as $name) {
+                if (preg_match('/^mbweb-([0-9]+)$/D',$name,$m)) $browserIds[] = (int)$m[1];
+            }
+            if ($browserIds) {
+                $browsers = Yii::app()->db->createCommand()->select('id,id_user,name')->from('pkg_sip')
+                    ->where(['in','id',array_unique($browserIds)])->andWhere("webrtc='hybrid'")->queryAll();
+                foreach ($browsers as $sip) $allowed[$sip['id_user']]['mbweb-'.$sip['id']] = $sip['name'].' (WebRTC)';
+            }
             $list = Yii::app()->db->createCommand()->select('id_user,name')->from('pkg_sip')
                 ->where(['in','name',array_unique($names)])->queryAll();
-            foreach ($list as $sip) $allowed[$sip['id_user']][$sip['name']] = true;
+            foreach ($list as $sip) $allowed[$sip['id_user']][$sip['name']] = $sip['name'];
         }
         foreach ($rows as &$row) {
             $agent = $calls[$row['live_uid']] ?? '';
             if ($row['state'] === 'active' && $row['route_type'] && isset($allowed[$row['owner']][$agent])) {
-                $row['agent'] = $agent;
+                $row['agent'] = $allowed[$row['owner']][$agent];
                 $row['stage'] = 'Connected';
                 $row['outcome'] = 'On call';
             }

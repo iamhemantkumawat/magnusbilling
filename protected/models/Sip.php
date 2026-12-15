@@ -91,7 +91,9 @@ class Sip extends Model
             ['techprefix', 'checktechprefix'],
             ['host', 'checkHost'],
             ['sip_config', 'length', 'max' => 500],
-            ['webrtc', 'in', 'range' => ['yes', 'no']],
+            ['webrtc', 'in', 'range' => ['yes', 'no', 'hybrid']],
+            ['remove_existing','in','range'=>['yes','no']],
+            ['name','match','pattern'=>'/^mbweb-[0-9]+$/iD','not'=>true,'message'=>'Reserved browser endpoint name.'],
             ['defaultuser', 'uniquePeerName'],
             ['name, callerid, context, fromuser, fromdomain, md5secret, secret, fullcontact,
                 regexten, insecure, regserver, vmexten, callingpres, mohsuggest, allowtransfer,
@@ -134,9 +136,32 @@ class Sip extends Model
         }
     }
 
+    public static function registrationDefaults()
+    {
+        $values = Yii::app()->db->createCommand("SELECT config_key,config_value FROM pkg_configuration
+            WHERE config_key IN ('sip_default_max_contacts','sip_default_remove_existing')")->queryAll();
+        $config = array_column($values, 'config_value', 'config_key');
+        return ['max_contacts'=>max(1,min(9999,(int)($config['sip_default_max_contacts'] ?? 1))),
+            'remove_existing'=>($config['sip_default_remove_existing'] ?? 'yes') === 'no' ? 'no' : 'yes'];
+    }
+
+    protected function afterConstruct()
+    {
+        parent::afterConstruct();
+        foreach (self::registrationDefaults() as $field=>$value) $this->$field = $value;
+    }
+
     public function beforeSave()
     {
 
+        if ($this->webrtc === 'hybrid' && ($this->host !== 'dynamic' || trim((string)$this->secret) === '')) {
+            $this->addError('webrtc','Hybrid requires a dynamic SIP account with a password.');
+            return false;
+        }
+        if ($this->host === 'dynamic' && ((int)$this->max_contacts < 1 || (int)$this->max_contacts > 9999)) {
+            $this->addError('max_contacts','Use 1 to 9999 contacts.');
+            return false;
+        }
         $this->cnl = strtoupper($this->cnl);
         if (trim((string) $this->webrtc) === '') {
             $this->webrtc = 'no';

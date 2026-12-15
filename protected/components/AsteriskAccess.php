@@ -1226,6 +1226,28 @@ class AsteriskAccess
         return $sip->name . ' => ' . $sip->voicemail_password . ',' . $name . ',' . $sip->voicemail_email . "\n";
     }
 
+    // The browser has its own AOR and DTLS media profile, but no second billing account.
+    private static function hybridPeers($accounts)
+    {
+        $names = [];
+        foreach ($accounts as $account) $names[strtolower(trim($account->name))] = true;
+        foreach ($accounts as $account) {
+            yield $account;
+            if ($account->webrtc !== 'hybrid' || $account->host !== 'dynamic' || !$account->secret) continue;
+            $name = 'mbweb-' . (int)$account->id;
+            if (isset($names[$name])) continue;
+            $browser = clone $account;
+            $browser->name = $browser->defaultuser = $name;
+            $browser->webrtc = 'yes';
+            $browser->voicemail = 0;
+            $browser->directmedia = 'no';
+            $browser->dtmfmode = 'rfc4733';
+            $browser->allow = 'alaw,ulaw';
+            $browser->fromuser = '';
+            yield $browser;
+        }
+    }
+
     public function generateSipPeers()
     {
         ini_set('memory_limit', '-1');
@@ -1276,7 +1298,7 @@ class AsteriskAccess
                     echo gettext("Impossible to write to the file") . " ($pjsipFile)";
                 }
 
-                foreach ($modelSip as $key => $sip) {
+                foreach (self::hybridPeers($modelSip) as $sip) {
 
                     if (isset($sip->voicemail) && $sip->voicemail == 1) {
                         $voicemail .= self::formatVoicemailEntry($sip);
@@ -1326,10 +1348,8 @@ class AsteriskAccess
                         $line .= "max_contacts=" . trim($sip->max_contacts) . "\n";
                     }
                     if ($host == 'dynamic') {
-                        // Replace stale registrations without changing the
-                        // account's configured maximum number of contacts.
-                        $line .= "remove_existing=yes\n";
-                        $line .= "remove_unavailable=yes\n";
+                        $replace = ($sip->remove_existing ?? 'yes') === 'no' ? 'no' : 'yes';
+                        $line .= "remove_existing=$replace\nremove_unavailable=$replace\n";
                     }
                     if ($host != 'dynamic') {
 
@@ -1439,7 +1459,7 @@ class AsteriskAccess
                         $identifyMatch = $host;
                     } else {
                         $permitMatch = self::getPjsipIdentifyMatchFromPermit($sip->permit);
-                        if ($permitMatch !== null && $dynamicIdentifyMatches[$permitMatch] === 1) {
+                        if ($sip->webrtc !== 'hybrid' && !str_starts_with($endpointName,'mbweb-') && $permitMatch !== null && $dynamicIdentifyMatches[$permitMatch] === 1) {
                             $identifyMatch = $permitMatch;
                         }
                     }

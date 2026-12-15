@@ -5,9 +5,9 @@
 <meta name="referrer" content="no-referrer">
 <title><?php echo CHtml::encode(Yii::t('zii', 'WEBPHONE')); ?></title>
 <link rel="stylesheet" href="<?php echo CHtml::encode($assetBase . 'phone.css'); ?>">
-<script defer src="<?php echo CHtml::encode($assetBase . 'i18n.js?v=20260909-8'); ?>"></script><script defer src="<?php echo CHtml::encode($assetBase . 'vendor.js'); ?>"></script><script defer src="<?php echo CHtml::encode($assetBase . 'phone.js?v=20260909-6'); ?>"></script>
+<script defer src="<?php echo CHtml::encode($assetBase . 'i18n.js?v=20260909-8'); ?>"></script><script defer src="<?php echo CHtml::encode($assetBase . 'vendor.js'); ?>"></script><script defer src="<?php echo CHtml::encode($assetBase . 'phone.js?v=20261215-1'); ?>"></script>
 </head>
-<body>
+<body data-ws-proxy="<?php echo WebphoneReadiness::proxyEnabled() ? '1' : '0'; ?>">
 <main>
 <section id="dialer" class="dialer" aria-label="<?php echo CHtml::encode(Yii::t('zii', 'Phone')); ?>" data-i18n-aria="Phone" hidden>
 <label><span data-i18n="Number or SIP address"><?php echo CHtml::encode(Yii::t('zii', 'Number or SIP address')); ?></span><input id="destination" type="text" inputmode="tel" autocomplete="off" placeholder="<?php echo CHtml::encode(Yii::t('zii', 'Enter destination')); ?>" data-i18n-placeholder="Enter destination"></label>

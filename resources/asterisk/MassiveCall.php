@@ -411,11 +411,11 @@ class MassiveCall
 
                     if ($forwardOptionType == 'pjsip') {
 
-                        $sql = "SELECT name FROM pkg_sip WHERE id = $forwardOption[1] LIMIT 1";
+                        $sql = "SELECT id,name,host,webrtc FROM pkg_sip WHERE id = $forwardOption[1] LIMIT 1";
                         $agi->verbose($sql, 25);
                         $modelSip = $agi->query($sql)->fetch(PDO::FETCH_OBJ);
 
-                        $dialstr = 'PJSIP/' . $modelSip->name;
+                        $dialstr = $MAGNUS::sipTransferTargets($modelSip);
 
                         $MAGNUS->startRecordCall($agi);
 

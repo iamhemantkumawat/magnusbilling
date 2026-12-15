@@ -235,6 +235,8 @@ Ext.define('MBilling.model.Sip', {
         name: 'max_contacts',
         type: 'int'
     }, {
+        name: 'remove_existing', type: 'string'
+    }, {
         name: 'webrtc',
         type: 'string'
     }],

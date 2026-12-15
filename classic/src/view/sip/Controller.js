@@ -50,7 +50,7 @@ Ext.define('MBilling.view.sip.Controller', {
             Ext.Msg.alert(t('Webphone'), t('Open MagnusBilling using a domain name, not an IP address.'));
             return;
         }
-        if (records[0].get('webrtc') !== 'yes') {
+        if (['yes','hybrid'].indexOf(records[0].get('webrtc')) < 0) {
             Ext.Msg.alert(t('Webphone'), t('Enable WebRTC on this SIP account before opening the webphone.'));
             return;
         }
@@ -90,7 +90,7 @@ Ext.define('MBilling.view.sip.Controller', {
                 if (event.origin !== origin || event.source !== popup || !event.data || event.data.type !== 'mbilling-webphone-ready') return;
                 popup.postMessage({
                     type: 'mbilling-webphone-account',
-                    uri: 'sip:' + encodeURIComponent(record.get('name')) + '@' + host,
+                    uri: 'sip:' + encodeURIComponent(record.get('webrtc') === 'hybrid' ? 'mbweb-' + record.getId() : record.get('name')) + '@' + host,
                     password: record.get('secret') || ''
                 }, origin);
                 window.removeEventListener('message', ready);
@@ -112,12 +112,12 @@ Ext.define('MBilling.view.sip.Controller', {
                     return;
                 }
                 try {
-                    socket = new WebSocket('wss://' + host + ':8089/ws', 'sip');
-                    probeTimer = setTimeout(function () { fail(t('Unable to connect to WSS. Check the certificate, domain and port 8089.')); }, 8000);
+                    socket = new WebSocket(result.proxy ? 'wss://' + window.location.host + '/mbilling/ws' : 'wss://' + host + ':8089/ws', 'sip');
+                    probeTimer = setTimeout(function () { fail(result.proxy ? 'Unable to connect to /mbilling/ws over HTTPS.' : t('Unable to connect to WSS. Check the certificate, domain and port 8089.')); }, 8000);
                     socket.onopen = open;
-                    socket.onerror = socket.onclose = function () { fail(t('Unable to connect to WSS. Check the certificate, domain and port 8089.')); };
+                    socket.onerror = socket.onclose = function () { fail(result.proxy ? 'Unable to connect to /mbilling/ws over HTTPS.' : t('Unable to connect to WSS. Check the certificate, domain and port 8089.')); };
                 } catch (e) {
-                    fail(t('Unable to connect to WSS. Check the certificate, domain and port 8089.'));
+                    fail(result.proxy ? 'Unable to connect to /mbilling/ws over HTTPS.' : t('Unable to connect to WSS. Check the certificate, domain and port 8089.'));
                 }
             },
             failure: function () { fail(t('Unable to check Asterisk configuration. Please contact the administrator.')); }
@@ -257,6 +257,18 @@ Ext.define('MBilling.view.sip.Controller', {
         form.findField('id_queue').setVisible(false);
         form.findField('type_forward').setVisible(true);
         me.callParent(arguments);
+        if (App.user.isAdmin) {
+            var current = form.getRecord(), panel = me.formPanel;
+            Ext.Ajax.request({url: 'index.php/sip/registrationDefaults', success: function (response) {
+                if (panel.destroyed || form.getRecord() !== current || (current && !current.phantom && Number(current.getId()) > 0)) return;
+                var data = Ext.decode(response.responseText, true);
+                if (!data) return;
+                Ext.each(['max_contacts','remove_existing'], function (key) {
+                    var input = form.findField(key);
+                    if (input && Ext.isEmpty(input.getValue())) input.setValue(data[key]);
+                });
+            }});
+        }
         form.findField('voicemail_password').setValue(Ext.Number.randomInt(111111, 999999));
     }
 });

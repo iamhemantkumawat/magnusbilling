@@ -69,6 +69,14 @@ class Configuration extends Model
     {
 
         $error = false;
+        if ($this->config_key === 'sip_default_max_contacts' && !preg_match('/^[1-9][0-9]{0,3}$/D', (string)$this->config_value)) {
+            $this->addError($attribute,'Enter a whole number from 1 to 9999.');
+            return;
+        }
+        if ($this->config_key === 'sip_default_remove_existing' && !in_array($this->config_value,['yes','no'],true)) {
+            $this->addError($attribute,'Enter yes or no.');
+            return;
+        }
         //validation values
 
         if ($this->config_key == 'base_language') {

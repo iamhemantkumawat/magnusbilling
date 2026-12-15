@@ -822,6 +822,15 @@ class UpdateMysqlCommand extends CConsoleCommand
             $this->update($version);
         }
         // Custom schema is independent of the official migration counter.
+        if (!$this->columnExists('pkg_sip','remove_existing')) {
+            $this->executeDB("ALTER TABLE pkg_sip ADD remove_existing ENUM('yes','no') NOT NULL DEFAULT 'yes'");
+        }
+        $modes = Yii::app()->db->createCommand("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='pkg_sip' AND COLUMN_NAME='webrtc'")->queryScalar();
+        if ($modes && strpos($modes, 'hybrid') === false) {
+            $this->executeDB("ALTER TABLE pkg_sip MODIFY webrtc ENUM('yes','no','hybrid') NOT NULL DEFAULT 'no'");
+        }
+        $this->executeDB("INSERT INTO pkg_configuration (config_title,config_key,config_value,config_description,config_group_title,status) SELECT 'SIP default Max Contacts','sip_default_max_contacts','1','New SIP accounts only. Maximum registrations per endpoint. Hybrid has two endpoints.','global',1 WHERE NOT EXISTS (SELECT 1 FROM pkg_configuration WHERE config_key='sip_default_max_contacts')");
+        $this->executeDB("INSERT INTO pkg_configuration (config_title,config_key,config_value,config_description,config_group_title,status) SELECT 'SIP default Remove Existing','sip_default_remove_existing','yes','New SIP accounts only. yes replaces a registration at capacity. no rejects the new registration.','global',1 WHERE NOT EXISTS (SELECT 1 FROM pkg_configuration WHERE config_key='sip_default_remove_existing')");
         $this->ensureCampaignRunSchema();
     }
 

@@ -89,9 +89,18 @@ class SipController extends Controller
         return $columns;
     }
 
+    public function actionRegistrationDefaults()
+    {
+        if (!Yii::app()->session['isAdmin']) throw new CHttpException(403);
+        echo json_encode(Sip::registrationDefaults());
+    }
+
     public function beforeSave($values)
     {
 
+        foreach (['webrtc','remove_existing','max_contacts'] as $field) {
+            if (!Yii::app()->session['isAdmin'] || !isset($values[$field]) || $values[$field] === '') unset($values[$field]);
+        }
         if (isset($values['alias']) && strlen($values['alias'])) {
             $modelSip = Sip::model()->find('alias = :key AND id_user = (SELECT id_user FROM pkg_sip WHERE id = :key1)', [':key' => $values['alias'], ':key1' => $values['id']]);
             if (isset($modelSip->id)) {

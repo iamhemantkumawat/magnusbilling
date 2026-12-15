@@ -46,6 +46,7 @@ class WebphoneController extends CController
         echo json_encode([
             'success' => $result === 'ready',
             'reason' => $result,
+            'proxy' => WebphoneReadiness::proxyEnabled(),
             'message' => isset($messages[$result]) ? $messages[$result] : $messages['unavailable'],
         ]);
     }

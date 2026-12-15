@@ -20,7 +20,9 @@
         connect();
     }
     // Derive signaling configuration from the HTTPS host; users enter only their SIP username.
-    $('server').value = 'wss://' + window.location.hostname + ':8089/ws';
+    $('server').value = document.body && document.body.dataset && document.body.dataset.wsProxy === '1'
+        ? 'wss://' + window.location.host + '/mbilling/ws'
+        : 'wss://' + window.location.hostname + ':8089/ws';
     const status = message => { statusMessage = message; $('status').textContent = t(message); };
     const callStatus = message => { callMessage = message; $('callStatus').textContent = t(message); };
     window.addEventListener('webphone-language', () => { status(statusMessage); callStatus(callMessage); });

@@ -156,6 +156,26 @@ class Magnus
         }
         $account           = explode("/", $this->channel);
         $this->sip_account = substr($account[1], 0, strrpos($account[1], '-'));
+        if ($account[0] === 'PJSIP' && preg_match('/^mbweb-([1-9][0-9]*)$/D', $this->sip_account, $match)) {
+            $parent = $agi->prepare("SELECT s.name FROM pkg_sip s JOIN pkg_user u ON u.id=s.id_user
+                WHERE s.id=? AND s.webrtc='hybrid' AND s.host='dynamic' AND s.status=1 AND u.active=1 AND u.username=?");
+            $parent->execute([(int)$match[1],$this->accountcode]);
+            $name = $parent->fetchColumn();
+            if (!$name) {
+                $this->hangup($agi,21);
+                return;
+            }
+            $this->sip_account = $name;
+        }
+    }
+
+    public static function sipTransferTargets($sip)
+    {
+        $targets = 'PJSIP/' . $sip->name;
+        if (($sip->webrtc ?? '') === 'hybrid' && $sip->host === 'dynamic' && (int)$sip->id > 0) {
+            $targets .= '&PJSIP/mbweb-' . (int)$sip->id;
+        }
+        return $targets;
     }
 
     public function calculation_price($buyrate, $duration, $initblock, $increment)

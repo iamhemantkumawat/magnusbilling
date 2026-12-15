@@ -95,13 +95,16 @@ Ext.define('MBilling.view.sip.Form', {
                     xtype: 'numberfield',
                     name: 'max_contacts',
                     fieldLabel: t('Max Contacts'),
-                    value: '1',
-                    hidden: !App.user.isAdmin,
-                    allowBlank: App.user.isClient
+                    minValue: 1, maxValue: 9999, allowDecimals: false, allowBlank: true,
+                    emptyText: 'Use configuration default', hidden: !App.user.isAdmin
                 }, {
-                    xtype: 'noyesstringcombo',
-                    name: 'webrtc',
-                    fieldLabel: t('WebRTC'),
+                    xtype: 'combo', name: 'remove_existing', fieldLabel: 'Remove Existing',
+                    store: [['yes','Yes'],['no','No']], queryMode: 'local', editable: false,
+                    emptyText: 'Use configuration default', allowBlank: true, hidden: !App.user.isAdmin
+                }, {
+                    xtype: 'combo', name: 'webrtc', fieldLabel: 'Connection mode',
+                    store: [['no','Normal SIP'],['yes','WebRTC'],['hybrid','Hybrid (SIP + WebRTC)']],
+                    queryMode: 'local', editable: false,
                     value: 'no',
                     hidden: !App.user.isAdmin,
                     allowBlank: App.user.isClient

@@ -289,7 +289,7 @@ class IvrAgi
                 {
                     $agi->verbose('Sip call, active insertCDR', 25);
                     $insertCDR = true;
-                    $sql       = "SELECT name, dial_timeout FROM pkg_sip WHERE id = $optionValue LIMIT 1";
+                    $sql       = "SELECT id,name,host,webrtc,dial_timeout FROM pkg_sip WHERE id = $optionValue LIMIT 1";
                     $agi->verbose($sql, 25);
                     $modelSip = $agi->query($sql)->fetch(PDO::FETCH_OBJ);
 
@@ -303,7 +303,7 @@ class IvrAgi
                     }
                     $dialparams = implode(',', $dialparams);
 
-                    $dialstr = 'PJSIP/' . $modelSip->name;
+                    $dialstr = $MAGNUS::sipTransferTargets($modelSip);
                     $agi->verbose($dialstr, 25);
                     $MAGNUS->sip_account = $modelSip->name;
                     $MAGNUS->startRecordCall($agi);

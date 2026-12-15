@@ -111,7 +111,7 @@ Ext.define('MBilling.view.sip.List', {
                 type: 'list',
                 options: [
                     ['no', t('No')],
-                    ['yes', t('Yes')]
+                    ['hybrid','Hybrid'], ['yes', t('Yes')]
                 ]
             }
         }, {
