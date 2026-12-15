@@ -528,6 +528,7 @@ class AsteriskAccess
     {
         $allowedDirectives = [
             'Channel',
+            'Codecs',
             'Callerid',
             'Account',
             'MaxRetries',
@@ -605,6 +606,7 @@ class AsteriskAccess
         $singleDirectives = [];
         $allowedDirectives = [
             'Channel',
+            'Codecs',
             'Callerid',
             'Account',
             'MaxRetries',

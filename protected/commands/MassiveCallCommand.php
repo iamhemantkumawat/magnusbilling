@@ -173,6 +173,8 @@ class MassiveCallCommand extends ConsoleCommand
         }
         $token = bin2hex(random_bytes(12));
         $call = AsteriskAccess::buildCallFile([
+            // Start the outgoing offer with G.711 for campaign prompt playback.
+            'Codecs'=>'!all,alaw,ulaw',
             'Channel'=>"$trunk->providertech/$destination@$trunk->trunkcode",
             'Callerid'=>$sip->callerid,'Account'=>'MC!'.$campaign->name.'!'.$phone->id,
             'Context'=>'billing','Extension'=>$extension,'Priority'=>1,'Archive'=>'yes','MaxRetries'=>0
