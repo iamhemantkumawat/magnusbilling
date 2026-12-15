@@ -53,6 +53,9 @@ class Ivr extends Model
     public function rules()
     {
         $rules = [
+            ['ivr_hours','in','range'=>['scheduled','broadcast','always'],'allowEmpty'=>false],
+            ['work_tts,closed_tts','length','max'=>200],
+            ['ivr_voice','match','pattern'=>'/^(en-(US|GB|IN|AU)|hi-IN|it-IT|es-ES|de-DE|pt-(BR|PT)|tr-TR)$/D','allowEmpty'=>true],
             ['id_user, use_holidays,direct_extension', 'numerical', 'integerOnly' => true],
             ['monFriStart,  satStart,  sunStart', 'length', 'max' => 200],
             ['name, option_0, option_1, option_2, option_3, option_4, option_5, option_6, option_7, option_8, option_9, option_10', 'length', 'max' => 50],
@@ -65,6 +68,7 @@ class Ivr extends Model
 
     public function checkInterval($attribute, $params)
     {
+        if ($this->ivr_hours === 'always') return;
         $intervals = explode('|', $this->{$attribute});
         foreach ($intervals as $key => $interval) {
             if ( ! preg_match('/-/', $interval)) {

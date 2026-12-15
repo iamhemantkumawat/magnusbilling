@@ -51,10 +51,12 @@ class IvrAgi
         $MAGNUS->id_user = $modelIvr->id_user;
         $MAGNUS->id_plan = $modelIvr->id_plan;
 
-        $work = $MAGNUS->checkIVRSchedule($modelIvr->monFriStart, $modelIvr->satStart, $modelIvr->sunStart);
+        $mode = $modelIvr->ivr_hours ?? 'scheduled';
+        $always = $mode === 'always' || ($mode === 'broadcast' && str_starts_with($type, 'torpedo_'));
+        $work = $always ? 'open' : $MAGNUS->checkIVRSchedule($modelIvr->monFriStart, $modelIvr->satStart, $modelIvr->sunStart);
 
         $holidayApplied = false;
-        if ($modelIvr->use_holidays == 1) {
+        if (!$always && $modelIvr->use_holidays == 1) {
             $sql = "SELECT * FROM pkg_holidays  WHERE day = '" . date('Y-m-d') . "' LIMIT 1";
             $agi->verbose($sql, 25);
             $modelHolidays = $agi->query($sql)->fetch(PDO::FETCH_OBJ);
@@ -74,6 +76,16 @@ class IvrAgi
         }
 
         $audio = $MAGNUS->magnusFilesDirectory . '/sounds/' . $audioURA . $DidAgi->modelDestination[0]['id_ivr'];
+        $text = trim((string)($work === 'open' ? ($modelIvr->work_tts ?? '') : ($modelIvr->closed_tts ?? '')));
+        if ($text !== '') {
+            try {
+                require_once __DIR__.'/CampaignSpeech.php';
+                $config = $agi->query('SELECT engine,voice FROM pkg_voice_tts WHERE id=1')->fetch(PDO::FETCH_ASSOC);
+                $audio = CampaignSpeech::ivr($text, $modelIvr->ivr_voice ?? '', $config);
+            } catch (Throwable $e) {
+                error_log('IVR speech unavailable, using recording for IVR '.(int)$modelIvr->id);
+            }
+        }
         $audioFormat = file_exists($audio . '.gsm')
             ? 'gsm'
             : (file_exists($audio . '.wav') ? 'wav' : '');

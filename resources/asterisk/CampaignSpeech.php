@@ -10,6 +10,16 @@ final class CampaignSpeech
         'tr-TR'=>['tr','com.tr','tr']
     ];
 
+    public static function ivr($text, $voice, $config, $preview = false)
+    {
+        $engine = $config['engine'] ?? '';
+        if ($engine === 'local') return self::render($text);
+        if ($engine !== 'gtts') throw new RuntimeException('Select gTTS or local speech for IVR.');
+        $preset = $voice ?: ($config['voice'] ?: 'en-US');
+        if (!self::valid($preset)) throw new InvalidArgumentException('Invalid IVR voice');
+        return self::render($text,$preset,$preview);
+    }
+
     public static function valid($preset)
     {
         return is_string($preset) && isset(self::REGIONS[$preset]);

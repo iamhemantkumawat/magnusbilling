@@ -492,11 +492,11 @@ Ext.define('MBilling.view.campaign.Form', {
         });
         return presets;
     },
-    previewSpeech: function (text, engine, preset) {
+    previewSpeech: function (text, engine, preset, ivr) {
         if (!text || !text.trim()) return Ext.Msg.alert('Speech', 'Enter a message to preview.');
         if (engine && engine !== 'local' && engine !== 'gtts') return Ext.Msg.alert('Speech', 'Select gTTS or local speech for preview.');
         Ext.Ajax.request({
-            url: 'index.php/campaign/previewSpeech', method: 'POST',
+            url: ivr ? 'index.php/ivr/previewSpeech' : 'index.php/campaign/previewSpeech', method: 'POST',
             params: {text: text, engine: engine || '', preset: preset || ''},
             callback: function (options, ok, response) {
                 var data = ok && Ext.decode(response.responseText, true);

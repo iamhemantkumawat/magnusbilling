@@ -21,10 +21,24 @@
 Ext.define('MBilling.view.ivr.Form', {
     extend: 'Ext.ux.form.Panel',
     alias: 'widget.ivrform',
+    requires: ['MBilling.view.campaign.Form'],
     bodyPadding: 0,
     fileUpload: true,
     initComponent: function () {
-        var me = this;
+        var me = this, speech = MBilling.view.campaign.Form.prototype;
+        function hours(value) {
+            Ext.each(['monFriStart','satStart','sunStart','use_holidays','noworkaudio','closed_tts','playClosed'], function (name) {
+                var item = me.down('[name=' + name + ']');
+                if (!item) return;
+                item.setVisible(value !== 'always');
+                if (name === 'use_holidays' || name === 'monFriStart' || name === 'satStart' || name === 'sunStart') {
+                    item.allowBlank = value === 'always';
+                }
+            });
+        }
+        function play(name) {
+            speech.previewSpeech(me.down('[name=' + name + ']').getValue(), '', me.down('[name=ivr_voice]').getValue(), true);
+        }
         me.items = [{
             xtype: 'tabpanel',
             defaults: {
@@ -41,7 +55,7 @@ Ext.define('MBilling.view.ivr.Form', {
                 }
             },
             items: [{
-                title: t('General'),
+                title: t('General'), scrollable: true,
                 items: [{
                     name: 'name',
                     fieldLabel: t('Name')
@@ -52,6 +66,12 @@ Ext.define('MBilling.view.ivr.Form', {
                     fieldLabel: t('Username'),
                     hidden: App.user.isClient,
                     allowBlank: App.user.isClient
+                }, {
+                    xtype: 'combo', name: 'ivr_hours', fieldLabel: 'Opening hours',
+                    editable: false, queryMode: 'local', value: 'scheduled',
+                    store: [['scheduled','Weekly schedule'],['broadcast','24/7 for broadcast transfers only'],['always','24/7 for all calls']],
+                    listeners: {change: function (field, value) { if (field.rendered) hours(value); },
+                        afterrender: function (field) { hours(field.getValue()); }}
                 }, {
                     name: 'monFriStart',
                     fieldLabel: t('MonFri intervals'),
@@ -69,6 +89,11 @@ Ext.define('MBilling.view.ivr.Form', {
                     name: 'use_holidays',
                     fieldLabel: t('Use holidays')
                 }, {
+                    xtype: 'component', margin: '8 0', html: '24/7 uses work audio and work options, including holidays. Enter text to replace a recording or leave it blank to use the file. gTTS sends text to Google.'
+                }, {
+                    xtype: 'combo', fieldLabel: 'gTTS voice', name: 'ivr_voice', store: speech.speechPresets(),
+                    editable: false, queryMode: 'local', allowBlank: true, emptyText: 'Use system voice', value: ''
+                }, {
                     xtype: 'uploadfield',
                     name: 'workaudio',
                     fieldLabel: t('Work audio'),
@@ -76,12 +101,20 @@ Ext.define('MBilling.view.ivr.Form', {
                     allowBlank: true,
                     extAllowed: ['wav', 'gsm']
                 }, {
+                    xtype: 'textarea', fieldLabel: 'Work audio TTS', name: 'work_tts', allowBlank: true, maxLength: 200, height: 62
+                }, {
+                    xtype: 'button', text: '▶ Play work greeting', handler: function () { play('work_tts'); }
+                }, {
                     xtype: 'uploadfield',
                     name: 'noworkaudio',
                     fieldLabel: t('Out work audio'),
                     emptyText: 'Select an wav or gsm File',
                     allowBlank: true,
                     extAllowed: ['wav', 'gsm']
+                }, {
+                    xtype: 'textarea', fieldLabel: 'After-hours TTS', name: 'closed_tts', allowBlank: true, maxLength: 200, height: 62
+                }, {
+                    xtype: 'button', name: 'playClosed', text: '▶ Play after-hours greeting', handler: function () { play('closed_tts'); }
                 }]
             }, {
                 title: t('Available options'),

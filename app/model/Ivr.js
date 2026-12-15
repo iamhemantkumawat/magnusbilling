@@ -20,7 +20,8 @@
  */
 Ext.define('MBilling.model.Ivr', {
     extend: 'Ext.data.Model',
-    fields: [{
+    fields: [{name: 'ivr_hours', type: 'string', defaultValue: 'scheduled'},
+        'ivr_voice', 'work_tts', 'closed_tts', {
         name: 'id',
         type: 'int'
     }, {

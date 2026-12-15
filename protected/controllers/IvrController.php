@@ -43,8 +43,27 @@ class IvrController extends Controller
         parent::init();
     }
 
+    public function actionPreviewSpeech()
+    {
+        $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
+        $text = trim((string)($_POST['text'] ?? ''));
+        if ($text === '' || mb_strlen($text)>200) throw new CHttpException(400,'Enter up to 200 characters.');
+        require_once dirname(__DIR__,2).'/resources/asterisk/CampaignSpeech.php';
+        $config = Yii::app()->db->createCommand('SELECT engine,voice FROM pkg_voice_tts WHERE id=1')->queryRow();
+        try {
+            $file = CampaignSpeech::ivr($text, (string)($_POST['preset'] ?? ''), $config, true);
+        } catch (Throwable $e) {
+            throw new CHttpException(503,'IVR speech unavailable');
+        }
+        header('Cache-Control: no-store');
+        echo json_encode(['audio'=>base64_encode(file_get_contents($file.'.wav'))]);
+    }
+
     public function beforeSave($values)
     {
+        if (isset($values['ivr_voice']) && in_array($values['ivr_voice'], ['null','undefined'], true)) {
+            $values['ivr_voice'] = '';
+        }
         $this->checkRelation($values);
 
         for ($i = 0; $i <= 10; $i++) {
