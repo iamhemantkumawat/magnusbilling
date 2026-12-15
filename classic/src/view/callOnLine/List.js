@@ -40,7 +40,7 @@ Ext.define('MBilling.view.callOnLine.List', {
         me.textDelete = t('Hangup call');
         me.hiddenDeleteAll = true;
         me.buttonDeleteWidth = App.user.language == 'pt_BR' ? 160 : 140;
-        me.refreshTime = (localStorage && localStorage.getItem('callonlinerefresh')) || me.refreshTime;
+        me.refreshTime = Math.min(3600, Math.max(5, Number(localStorage.getItem('callonlinerefresh')) || me.refreshTime));
         me.extraButtons = [{
             text: window.isTablet ? '' : t('Spy call'),
             handler: 'onSpyCall',
@@ -62,8 +62,8 @@ Ext.define('MBilling.view.callOnLine.List', {
             listeners: {
                 change: function (field) {
                     if (field.value > 0) {
-                        me.refreshTime = field.value;
-                        localStorage.setItem('callonlinerefresh', field.value);
+                        me.refreshTime = Math.min(3600, Math.max(5, Number(field.value) || 15));
+                        localStorage.setItem('callonlinerefresh', me.refreshTime);
                     };
                 }
             }
@@ -183,7 +183,7 @@ Ext.define('MBilling.view.callOnLine.List2', {
         me.buttonCleanFilter = false;
         me.allowUpdate = false;
         me.allowDelete = false;
-        me.refreshTime = (localStorage && localStorage.getItem('callonlinerefresh')) || me.refreshTime;
+        me.refreshTime = Math.min(3600, Math.max(5, Number(localStorage.getItem('callonlinerefresh')) || me.refreshTime));
         me.extraButtons = [{
             xtype: 'numberfield',
             field: 'jmlhBrg',
@@ -199,8 +199,8 @@ Ext.define('MBilling.view.callOnLine.List2', {
             listeners: {
                 change: function (field) {
                     if (field.value > 0) {
-                        me.refreshTime = field.value;
-                        localStorage.setItem('callonlinerefresh', field.value);
+                        me.refreshTime = Math.min(3600, Math.max(5, Number(field.value) || 15));
+                        localStorage.setItem('callonlinerefresh', me.refreshTime);
                     };
                 }
             }

@@ -99,6 +99,12 @@ Ext.define('MBilling.view.sip.Form', {
                     emptyText: 'Use configuration default', hidden: !App.user.isAdmin
                 }, {
                     xtype: 'combo', name: 'remove_existing', fieldLabel: 'Remove Existing',
+                    // Ext can update the selection before the placeholder elements exist.
+                    refreshEmptyText: function () {
+                        if (this.emptyClsElements) {
+                            Ext.form.field.ComboBox.prototype.refreshEmptyText.call(this);
+                        }
+                    },
                     store: [['yes','Yes'],['no','No']], queryMode: 'local', editable: false,
                     emptyText: 'Use configuration default', allowBlank: true, hidden: !App.user.isAdmin
                 }, {
