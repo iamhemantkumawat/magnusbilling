@@ -36,10 +36,10 @@ class CampaignDashBoardController extends Controller
 
     public function extraFilterCustomClient($filter)
     {
-        $filter .= ' AND t.id_user = :clfby AND status = :key';
+        $filter .= ' AND t.id_user = :clfby';
 
         $this->paramsFilter[':clfby'] = Yii::app()->session['id_user'];
-        $this->paramsFilter[':key']   = 1;
+
 
         return $filter;
     }
@@ -111,8 +111,8 @@ class CampaignDashBoardController extends Controller
             $attributes[$i]['callsRemaningToDial'] = $modelPhoneNumber;
 
             $run = CampaignRun::model()->find([
-                'condition' => 'id_campaign = :campaign',
-                'params'    => [':campaign' => (int) $attributes[$i]['id']],
+                'condition' => 'id_campaign = :campaign AND id_user = :owner',
+                'params'    => [':campaign' => (int) $attributes[$i]['id'], ':owner' => (int)$attributes[$i]['id_user']],
                 'order'     => 'id DESC',
             ]);
             $attributes[$i]['runId'] = isset($run->id) ? (int) $run->id : 0;

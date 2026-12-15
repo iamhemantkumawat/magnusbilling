@@ -20,6 +20,12 @@
  */
 Ext.define('MBilling.view.campaignDashboard.Controller', {
     extend: 'Ext.ux.app.ViewController',
+    requires: ['MBilling.view.campaignDashboard.RunMonitor'],
+    onHistory: function () {
+        var row = this.list.getSelectionModel().getSelection()[0];
+        if (!row) return Ext.Msg.alert('Campaign', 'Select a campaign first.');
+        MBilling.view.campaignDashboard.RunMonitor.open(row.get('id'), row.get('runId'));
+    },
     alias: 'controller.campaigndashboard',
 
     onLiveDetails: function () { this.showRunDetails('live'); },
@@ -101,6 +107,9 @@ Ext.define('MBilling.view.campaignDashboard.Controller', {
                 },
                 success: function (response) {
                     response = Ext.decode(response.responseText);
+                    if (response.success && response.run) {
+                        MBilling.view.campaignDashboard.RunMonitor.open(selected.get('id'), response.run.id);
+                    }
                     Ext.ux.Alert.alert(
                         response[me.nameSuccessRequest] ? me.titleSuccess : me.titleError,
                         response[me.nameMsgRequest],

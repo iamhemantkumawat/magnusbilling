@@ -526,6 +526,30 @@ class CampaignController extends Controller
         echo json_encode(['success'=>true]);
     }
 
+    public function actionRunHistory()
+    {
+        $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
+        $campaign = $this->findAuthorizedCampaignForDispatch((int)($_POST['id'] ?? 0));
+        if (!$campaign) {
+            $this->campaignResponse(false, 'Campaign unavailable', 404);
+            return;
+        }
+        $offset = max(0, (int)($_POST['offset'] ?? 0));
+        $sql = "SELECT r.id,r.started_at,r.status,r.total_numbers,r.queued_count,r.active_count,
+            r.answered_count,r.failed_count,r.remaining_count,r.retry_count,r.voice_spent,
+            (SELECT COUNT(*) FROM pkg_cdr_failed f WHERE f.id_campaign_run=r.id AND f.id_user=r.id_user
+                AND f.id_campaign=r.id_campaign AND f.sipiax=5) failed_attempts,
+            (SELECT COUNT(*) FROM pkg_campaign_report p WHERE p.id_campaign_run=r.id AND p.id_user=r.id_user
+                AND p.id_campaign=r.id_campaign AND (p.prompt_key IS NOT NULL OR p.followup_key IS NOT NULL
+                OR p.key_path<>'')) responses,
+            (SELECT COUNT(*) FROM pkg_campaign_report p WHERE p.id_campaign_run=r.id AND p.id_user=r.id_user
+                AND p.id_campaign=r.id_campaign AND p.route_type IS NOT NULL) routed
+            FROM pkg_campaign_run r WHERE r.id_campaign=:campaign AND r.id_user=:owner
+            ORDER BY r.id DESC LIMIT 26 OFFSET $offset";
+        $rows = Yii::app()->db->createCommand($sql)->queryAll(true, [':campaign'=>$campaign->id, ':owner'=>$campaign->id_user]);
+        echo json_encode(['success'=>true, 'more'=>count($rows)>25, 'rows'=>array_slice($rows,0,25)]);
+    }
+
     public function actionRunDetails()
     {
         $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
@@ -547,6 +571,21 @@ class CampaignController extends Controller
                FROM pkg_campaign_run_contact j JOIN pkg_campaign_run r ON r.id=j.run_id
                WHERE j.run_id=:run AND j.user_id=:owner AND r.id_campaign=:campaign
                AND j.state='active' ORDER BY j.id DESC";
+        $filters = ['all'=>'1=1','active'=>"j.state='active'",'failed'=>"j.state='failed'",
+            'answered'=>"j.state='answered'",'pending'=>"j.state='pending'",
+            'routes'=>'p.route_type IS NOT NULL','responses'=>"(p.prompt_key IS NOT NULL OR p.followup_key IS NOT NULL OR p.key_path<>'')"];
+        $filter = $filters[$_POST['mode'] ?? ''] ?? null;
+        if ($filter) {
+            $sql = "SELECT j.destination,j.state,j.attempts,j.dispatched attempted,
+                COALESCE(NULLIF(p.key_path,''), CONCAT_WS('',p.prompt_key,p.followup_key)) digits,
+                p.route_type,p.route_id,p.route_result
+                FROM pkg_campaign_run_contact j JOIN pkg_campaign_run r ON r.id=j.run_id
+                LEFT JOIN pkg_campaign_report p ON p.id=(SELECT MAX(x.id) FROM pkg_campaign_report x
+                    WHERE x.id_campaign_run=j.run_id AND x.id_phonenumber=j.phone_id
+                    AND x.id_user=j.user_id AND x.id_campaign=r.id_campaign)
+                WHERE j.run_id=:run AND j.user_id=:owner AND r.id_campaign=:campaign AND $filter
+                ORDER BY (j.state='active') DESC,j.dispatched DESC,j.id DESC";
+        }
         $rows = Yii::app()->db->createCommand($sql . " LIMIT 51 OFFSET " . $offset)
             ->queryAll(true, [':run'=>$run->id, ':owner'=>$run->id_user, ':campaign'=>$campaign->id]);
         echo json_encode(['success'=>true, 'more'=>count($rows)>50, 'rows'=>array_slice($rows,0,50)]);
@@ -559,7 +598,7 @@ class CampaignController extends Controller
         $run   = $idRun > 0 ? CampaignRun::model()->findByPk($idRun) : null;
 
         $campaign = isset($run->id) ? $this->findAuthorizedCampaignForDispatch((int) $run->id_campaign) : null;
-        if (! isset($run->id) || ! isset($campaign->id)) {
+        if (! isset($run->id) || ! isset($campaign->id) || (int)$campaign->id_user !== (int)$run->id_user) {
             $this->campaignResponse(false, Yii::t('zii', 'Campaign run not found.'), 404);
             return;
         }
@@ -600,7 +639,7 @@ class CampaignController extends Controller
         $run   = $idRun > 0 ? CampaignRun::model()->findByPk($idRun) : null;
 
         $campaign = isset($run->id) ? $this->findAuthorizedCampaignForDispatch((int) $run->id_campaign) : null;
-        if (! isset($run->id) || ! isset($campaign->id)) {
+        if (! isset($run->id) || ! isset($campaign->id) || (int)$campaign->id_user !== (int)$run->id_user) {
             $this->campaignResponse(false, Yii::t('zii', 'Campaign run not found.'), 404);
             return;
         }

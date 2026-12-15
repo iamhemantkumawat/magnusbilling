@@ -6,6 +6,7 @@
  */
 Ext.define('MBilling.view.campaignSend.Module', {
     extend: 'Ext.form.Panel',
+    requires: ['MBilling.view.campaignDashboard.RunMonitor'],
     alias: 'widget.campaignsendmodule',
     controller: 'campaignsend',
     resizable: false,
@@ -33,7 +34,10 @@ Ext.define('MBilling.view.campaignSend.Module', {
                         callback: function (opts, ok, response) {
                             var data = Ext.decode(response.responseText, true) || {};
                             if (!win.destroyed) button.enable();
-                            if (ok && data.success && !win.destroyed) win.close();
+                            if (ok && data.success && !win.destroyed) {
+                                win.close();
+                                if (data.run) return MBilling.view.campaignDashboard.RunMonitor.open(id, data.run.id);
+                            }
                             Ext.Msg.alert('Quick Campaign', Ext.String.htmlEncode(data.msg || data.message ||
                                 (ok && data.success ? 'Campaign queued.' : 'Check campaign, account and eligible contacts.')));
                         }});

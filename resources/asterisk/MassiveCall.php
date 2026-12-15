@@ -385,6 +385,21 @@ class MassiveCall
 
                     $forwardOption     = explode("|", $forward_number);
                     $forwardOptionType = $forwardOption[0];
+                    $trackRoute = static function ($result) use ($voice, $forwardOptionType, $forwardOption, $agi, $idCampaignRun, $idCampaign, $idPhonenumber, $modelCampaign) {
+                        if (!$voice || !in_array($forwardOptionType, ['pjsip','queue','ivr'], true)) {
+                            return;
+                        }
+                        // A telemetry failure must never interrupt the call or settlement.
+                        try {
+                            $agi->exec(sprintf("UPDATE pkg_campaign_report SET route_type='%s',route_id=%d,route_result='%s'
+                                WHERE id_campaign_run=%d AND id_campaign=%d AND id_user=%d AND id_phonenumber=%d ORDER BY id DESC LIMIT 1",
+                                $forwardOptionType, $forwardOption[1], preg_replace('/[^A-Z_]/', '', (string)$result),
+                                $idCampaignRun, $idCampaign, $modelCampaign->id_user, $idPhonenumber));
+                        } catch (Throwable $e) {
+                            $agi->verbose('Campaign route report unavailable', 1);
+                        }
+                    };
+                    $trackRoute($forwardOptionType === 'pjsip' ? 'REQUESTED' : 'ROUTING');
 
                     $agi->verbose(print_r($forwardOption, true), 15);
 
@@ -405,6 +420,7 @@ class MassiveCall
                         $myres      = $MAGNUS->run_dial($agi, $dialstr, $MAGNUS->agiconfig['dialcommand_param_sipiax_friend']);
                         $dialstatus = $agi->get_variable("DIALSTATUS");
                         $dialstatus = $dialstatus['data'];
+                        $trackRoute($dialstatus ?: 'UNKNOWN');
 
                         if ($dialstatus == "NOANSWER") {
                             $agi->stream_file('prepaid-callfollowme', '#');

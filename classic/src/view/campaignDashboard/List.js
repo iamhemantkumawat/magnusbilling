@@ -34,6 +34,8 @@ Ext.define('MBilling.view.campaignDashboard.List', {
         me.buttonUpdateLot = false;
         me.refreshTime = (localStorage && localStorage.getItem('campaignDashBoardRefresh')) || me.refreshTime;
         me.extraButtons = [{
+            text: 'Run reports', handler: 'onHistory'
+        }, {
             text: 'In flight', handler: 'onLiveDetails'
         }, {
             text: 'Keypresses', handler: 'onKeyDetails'
@@ -75,6 +77,9 @@ Ext.define('MBilling.view.campaignDashboard.List', {
             }
         }];
         me.columns = [{
+            header: t('Username'), dataIndex: 'idUserusername', width: 145,
+            hidden: !App.user.isAdmin, hideable: App.user.isAdmin, renderer: Ext.String.htmlEncode
+        }, {
             header: t('ID'),
             dataIndex: 'id',
             flex: 1,

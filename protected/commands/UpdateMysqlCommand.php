@@ -864,6 +864,11 @@ class UpdateMysqlCommand extends CConsoleCommand
         if (!$this->columnExists('pkg_campaign', 'voice_flow')) {
             $this->executeDB("ALTER TABLE pkg_campaign ADD voice_flow TEXT NULL");
         }
+        foreach (['route_type'=>'VARCHAR(10)', 'route_id'=>'INT', 'route_result'=>'VARCHAR(24)'] as $field=>$type) {
+            if (!$this->columnExists('pkg_campaign_report', $field)) {
+                $this->executeDB("ALTER TABLE pkg_campaign_report ADD $field $type NULL");
+            }
+        }
         if (!$this->columnExists('pkg_campaign_report', 'key_path')) {
             $this->executeDB("ALTER TABLE pkg_campaign_report ADD key_path VARCHAR(8) NULL");
         }
