@@ -21,6 +21,67 @@
 
 class MassiveCall
 {
+    // A path always grows by one digit, so no menu can loop indefinitely.
+    public static function voiceMenu($agi, $campaign, $dir, $run, $phone, $first)
+    {
+        $flow = json_decode($campaign->voice_flow, true);
+        $owner = (int)$campaign->id_user;
+        $path = '';
+        $prompt = $first;
+        for ($depth = 0; $depth <= 8; ++$depth) {
+            $action = $flow['p'.$path] ?? ($depth === 0 ? 'initial' : 'end');
+            if (preg_match('/^play:([1-9][0-9]{0,9}):([12])$/D', $action, $match)) {
+                $source = (int)$match[1];
+                if (!$agi->query("SELECT id FROM pkg_campaign WHERE id=$source AND id_user=$owner")->fetchColumn()) {
+                    return '';
+                }
+                $prompt = $dir.'idCampaign_'.$source.($match[2] === '2' ? '_2' : '');
+                if (!is_file($prompt.'.wav') && !is_file($prompt.'.gsm')) {
+                    return '';
+                }
+            } elseif ($depth && preg_match('/^(pjsip|queue|ivr):([1-9][0-9]{0,9})$/D', $action, $match)) {
+                return $match[1].'|'.$match[2];
+            } elseif ($action !== 'initial') {
+                return '';
+            }
+            $children = false;
+            foreach ($flow as $key=>$unused) {
+                if (strlen($key) === $depth+2 && str_starts_with($key,'p'.$path)) {
+                    $children = true;
+                    break;
+                }
+            }
+            if (!$children || $depth === 8) {
+                $agi->stream_file($prompt, '');
+                return '';
+            }
+            $digit = (string)($agi->get_data($prompt, 5000, 1)['result'] ?? '');
+            if (!preg_match('/^[0-9]$/D', $digit)) {
+                return '';
+            }
+            $path .= $digit;
+            $agi->exec(sprintf("UPDATE pkg_campaign_report SET key_path='%s',prompt_key=LEFT('%s',1),
+                followup_key=NULLIF(SUBSTRING('%s',2,1),'') WHERE id_campaign_run=%d AND id_campaign=%d
+                AND id_user=%d AND id_phonenumber=%d ORDER BY id DESC LIMIT 1",
+                $path,$path,$path,$run,$campaign->id,$owner,$phone));
+        }
+        return '';
+    }
+
+    public static function ownedRoute($agi, $modelCampaign, $forward_number)
+    {
+        if (!preg_match('/^(pjsip|queue|ivr)\|/', $forward_number)) {
+            return $forward_number;
+        }
+        if (!preg_match('/^(pjsip|queue|ivr)\|([1-9][0-9]{0,9})$/D', $forward_number, $route)) {
+            return '';
+        }
+        $table = ['pjsip'=>'pkg_sip','queue'=>'pkg_queue','ivr'=>'pkg_ivr'][$route[1]];
+        $active = $route[1] === 'pjsip' ? ' AND status=1' : '';
+        $lookup = sprintf('SELECT id FROM %s WHERE id=%d AND id_user=%d%s', $table, $route[2], $modelCampaign->id_user, $active);
+        return $agi->query($lookup)->fetchColumn() ? $forward_number : '';
+    }
+
     public static function send($agi, &$MAGNUS, &$CalcAgi)
     {
 
@@ -111,9 +172,27 @@ class MassiveCall
                 $agi->exec($sql);
             }
 
+            if ($voice && (strlen((string)$modelCampaign->tts_audio) || strlen((string)$modelCampaign->tts_audio2))) {
+                $settings = $agi->query('SELECT engine,voice,model FROM pkg_voice_tts WHERE id=1')->fetch(PDO::FETCH_OBJ);
+                if ($settings && $settings->engine === 'elevenlabs') {
+                    $MAGNUS->config['global']['tts_url'] = 'elevenlabs';
+                    $MAGNUS->config['global']['campaign_speech'] = $settings;
+                }
+            }
             $forward_number = $modelCampaign->forward_number;
 
-            if ($agi->get_variable("MBILLINGRESULT", true) && preg_match('/AGI\|FORWARD/', $agi->get_variable("MBILLINGRESULT", true))) {
+            if ($voice && !empty($modelCampaign->voice_flow) && $modelCampaign->voice_flow !== '{}'
+                && !preg_match('/AGI\|(FORWARD|POLL)/', (string)$agi->get_variable('MBILLINGRESULT', true))) {
+                $modelCampaignPoll = [];
+                $initial = $uploaddir.'idCampaign_'.$modelCampaign->id;
+                $menu = json_decode($modelCampaign->voice_flow, true);
+                if (!isset($menu['p']) && strlen((string)$modelCampaign->tts_audio)>2) {
+                    $initial = Tts::create($MAGNUS, $agi, str_replace('%name%', (string)$modelPhoneNumber->name, $modelCampaign->tts_audio));
+                }
+                $forward_number = self::voiceMenu($agi, $modelCampaign, $uploaddir, $idCampaignRun, $idPhonenumber, $initial);
+                $res_dtmf = ['result'=>''];
+                $modelCampaign->digit_authorize = -3;
+            } elseif ($agi->get_variable("MBILLINGRESULT", true) && preg_match('/AGI\|FORWARD/', $agi->get_variable("MBILLINGRESULT", true))) {
                 //massive call execute from app_mbilling and have redirect
                 $res = explode('|', $agi->get_variable("MBILLINGRESULT", true));
                 $agi->verbose(print_r($res, true));
@@ -276,6 +355,10 @@ class MassiveCall
 
                 //CHECK IF IS FORWARD EXTERNAL CALLL
                 $agi->verbose("forward_number $forward_number , res_dtmf: " . $res_dtmf['result'] . ", digit_authorize: " . ($modelCampaignPoll[0]->digit_authorize ?? ''), 10);
+            }
+
+            if ($voice) {
+                $forward_number = self::ownedRoute($agi, $modelCampaign, (string)$forward_number);
             }
 
             //if have a forward                         if res_dtmf is equal the digit_authorize                OR press any digit and digit_authorize equal -2 (any digit)    OR  digit_authorize equal -3 (every)

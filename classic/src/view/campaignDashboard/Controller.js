@@ -59,11 +59,12 @@ Ext.define('MBilling.view.campaignDashboard.Controller', {
             title: (keys ? 'Keypresses' : 'In-flight attempts') + ' · Run ' + Number(run),
             width: Math.min(660, Ext.Element.getViewportWidth()), height: 425, modal: true, layout: 'fit',
             items: [{xtype: 'grid', emptyText: keys ? 'No keypresses recorded' : 'No attempts in flight',
-                store: {fields: ['destination','attempted','attempts','prompt_key','followup_key'], data: []},
+                store: {fields: ['destination','attempted','attempts','key_path','prompt_key','followup_key'], data: []},
                 columns: {defaults: {sortable: false}, items: [
                     {text: 'Number', dataIndex: 'destination', flex: 2, renderer: Ext.String.htmlEncode},
                     {text: 'Attempt started', dataIndex: 'attempted', flex: 2},
                     {text: 'Attempt', dataIndex: 'attempts', hidden: keys, hideable: false},
+                    {text: 'Key path', dataIndex: 'key_path', hidden: !keys, hideable: false},
                     {text: 'Audio 1', dataIndex: 'prompt_key', hidden: !keys, hideable: false},
                     {text: 'Audio 2', dataIndex: 'followup_key', hidden: !keys, hideable: false}
                 ]}, columnLines: true

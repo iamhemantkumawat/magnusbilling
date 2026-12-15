@@ -1,15 +1,16 @@
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
-function load(file) {
+function load(file, admin = false) {
     let view;
     const Ext = {
+        Array: {each: (items, fn) => items.forEach(fn)},
         define: (_, config) => { view = config; },
         create: () => ({}), String: {htmlEncode: String},
         Date: {format: date => date.toISOString()}
     };
     vm.runInNewContext(fs.readFileSync('classic/src/view/' + file + '.js','utf8'),
-        { Ext, App: {user: {isAdmin:false}}, t: x => x, localStorage: null });
+        { Ext, window: {}, App: {user: {isAdmin:admin,isClient:!admin,campaign_user_limit:10}}, t: x => x, localStorage: null });
     return view;
 }
 const list = load('campaignDashboard/List');
@@ -44,3 +45,23 @@ assert.equal(current,last);
 form.moveStep(panel,-1);
 assert.equal(current,first);
 console.log('Campaign display and navigation checks passed');
+for (const admin of [true,false]) {
+    const wizard = load('campaign/Form',admin);
+    wizard.callParent = () => {};
+    wizard.initComponent();
+    const cards = wizard.items[0].items;
+    assert.equal(cards.at(-1).itemId,'voiceReview');
+    assert.equal(cards[1].title,'Contacts');
+    assert.ok(cards[2].items.some(item=>item.name==='voice_flow'));
+    assert.equal(cards[2].items.some(item=>item.text==='Campaign speech settings (root)'),admin);
+    const shown = {};
+    const tabs = {down: key => ({tab:{setVisible(value){shown[key]=value;}}})};
+    wizard.syncWizard(tabs,true,'manual');
+    assert.equal(shown['#campaignSchedule'],false);
+    assert.equal(shown['#campaignMessages'],false);
+    wizard.syncWizard(tabs,true,'scheduled');
+    assert.equal(shown['#campaignSchedule'],true);
+    wizard.syncWizard(tabs,false,'manual');
+    assert.equal(shown['#campaignMessages'],true);
+}
+console.log('Client and admin wizard configurations passed');

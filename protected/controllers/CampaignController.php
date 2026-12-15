@@ -98,10 +98,49 @@ class CampaignController extends Controller
             }
         }
 
+        if (!empty($values['voice_flow']) && !is_string($values['voice_flow'])) {
+            throw new CHttpException(400, 'Invalid menu');
+        }
+        if (!empty($values['voice_flow'])) {
+            $flow = json_decode($values['voice_flow'], true);
+            if (!is_array($flow) || count($flow)>100) {
+                throw new CHttpException(400, 'Invalid menu');
+            }
+            $owner = Yii::app()->session['isClient'] ? (int)Yii::app()->session['id_user'] : (int)($values['id_user'] ?? 0);
+            if (!empty($values['id'])) {
+                $existing = $this->findAuthorizedCampaignForDispatch((int)$values['id']);
+                if (!$existing) {
+                    throw new CHttpException(403);
+                }
+                $owner = (int)$existing->id_user;
+            }
+            $targets = [];
+            foreach ($flow as $path=>$action) {
+                if (!preg_match('/^p[0-9]{0,8}$/D', $path) || !is_string($action) ||
+                    !preg_match('/^(play:[1-9][0-9]{0,9}:[12]|(pjsip|ivr|queue):[1-9][0-9]{0,9}|end)$/D', $action) ||
+                    ($path === 'p' && !str_starts_with($action, 'play:')) ||
+                    (strlen($path)>2 && !str_starts_with($flow[substr($path,0,-1)] ?? '', 'play:'))) {
+                    throw new CHttpException(400, 'Invalid key path or target');
+                }
+                if ($action === 'end' || isset($targets[$action])) {
+                    continue;
+                }
+                [$kind,$id] = explode(':', $action);
+                $table = ['play'=>'campaign','pjsip'=>'sip','queue'=>'queue','ivr'=>'ivr'][$kind];
+                $active = $kind === 'pjsip' ? ' AND status=1' : '';
+                if (!$owner || !Yii::app()->db->createCommand("SELECT id FROM pkg_$table WHERE id=:id AND id_user=:owner$active")
+                    ->queryScalar([':id'=>$id, ':owner'=>$owner])) {
+                    throw new CHttpException(400, 'Menu destination unavailable');
+                }
+                $targets[$action] = true;
+            }
+        }
         if (isset($values['type_0'])) {
 
             if ($values['type_0'] == 'undefined' || $values['type_0'] == '') {
                 $values['forward_number'] = '';
+            } elseif ($values['type_0'] === 'pjsip') {
+                $values['forward_number'] = 'pjsip|' . (int)($values['id_sip_0'] ?? $values['id_pjsip_0'] ?? 0);
             } elseif (preg_match("/group|number|custom|hangup/", $values['type_0'])) {
 
                 $values['forward_number'] = $values['type_0'] . '|' . $values['extension_0'];
@@ -174,6 +213,8 @@ class CampaignController extends Controller
                     $attributes[$i]['id_' . $type . '_0'] = $itemOption[1];
                     $modelType                            = ucfirst($type);
                     if ($modelType == 'Pjsip') {
+                        $type = 'sip';
+                        $attributes[$i]['id_sip_0'] = (int)$itemOption[1];
                         $modelType = 'Sip';
                     }
                     $model                                = $modelType::model()->findByPk((int) $itemOption[1]);
@@ -403,6 +444,65 @@ class CampaignController extends Controller
         $this->updateCampaignRunStatus('stopped');
     }
 
+    private function voiceRoot()
+    {
+        return Yii::app()->session['isAdmin'] && (int)Yii::app()->session['id_user'] === 1;
+    }
+
+    public function actionVoiceOptions()
+    {
+        $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
+        $session = Yii::app()->session;
+        $owner = (int)$session['id_user'];
+        if (!$session['isClient']) {
+            $owner = (int)($_POST['owner'] ?? 0);
+            if (!$this->voiceRoot()) {
+                $campaign = $this->findAuthorizedCampaignForDispatch((int)($_POST['campaign'] ?? 0));
+                $owner = (int)($campaign->id_user ?? 0);
+            }
+        }
+        $options = ['play'=>[], 'pjsip'=>[], 'queue'=>[], 'ivr'=>[]];
+        if ($owner > 0) {
+            foreach (['play'=>'campaign','pjsip'=>'sip','queue'=>'queue','ivr'=>'ivr'] as $kind=>$table) {
+                $where = $kind === 'pjsip' ? ' AND status=1' : '';
+                $rows = Yii::app()->db->createCommand("SELECT id,name FROM pkg_$table WHERE id_user=:owner$where ORDER BY name")
+                    ->queryAll(true, [':owner'=>$owner]);
+                foreach ($rows as $row) {
+                    if ($kind !== 'play') {
+                        $options[$kind][] = [(string)$row['id'], $row['name']];
+                        continue;
+                    }
+                    foreach (['1'=>'','2'=>'_2'] as $slot=>$suffix) {
+                        $path = $this->uploaddir . 'idCampaign_' . $row['id'] . $suffix;
+                        if (is_file($path.'.wav') || is_file($path.'.gsm')) {
+                            $options['play'][] = [$row['id'].':'.$slot, $row['name'].' · Audio '.$slot];
+                        }
+                    }
+                }
+            }
+        }
+        $tts = $this->voiceRoot() ? Yii::app()->db->createCommand('SELECT engine,voice,model FROM pkg_voice_tts WHERE id=1')->queryRow() : null;
+        echo json_encode(['success'=>true,'options'=>$options,'root'=>$this->voiceRoot(),'tts'=>$tts]);
+    }
+
+    public function actionVoiceTts()
+    {
+        if (!$this->voiceRoot() || !Yii::app()->request->isPostRequest) {
+            throw new CHttpException(403);
+        }
+        $engine = (string)($_POST['engine'] ?? '');
+        $voice = trim((string)($_POST['voice'] ?? ''));
+        $model = trim((string)($_POST['model'] ?? ''));
+        if (!in_array($engine, ['default','elevenlabs'], true) ||
+            !preg_match('/^(?:[a-zA-Z0-9_-]{10,40})?$/D', $voice) ||
+            !preg_match('/^(?:[a-zA-Z0-9_-]{3,40})?$/D', $model)) {
+            throw new CHttpException(400, 'Invalid speech settings');
+        }
+        Yii::app()->db->createCommand('REPLACE INTO pkg_voice_tts (id,engine,voice,model) VALUES (1,:engine,:voice,:model)')
+            ->execute([':engine'=>$engine, ':voice'=>$voice, ':model'=>$model]);
+        echo json_encode(['success'=>true]);
+    }
+
     public function actionRunDetails()
     {
         $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
@@ -415,7 +515,7 @@ class CampaignController extends Controller
         $keys = ($_POST['mode'] ?? '') === 'keys';
         $offset = max(0, (int)($_POST['offset'] ?? 0));
         $sql = $keys
-            ? "SELECT j.destination, p.prompt_key, p.followup_key, FROM_UNIXTIME(p.unix_timestamp) AS attempted
+            ? "SELECT j.destination, p.key_path, p.prompt_key, p.followup_key, FROM_UNIXTIME(p.unix_timestamp) AS attempted
                FROM pkg_campaign_report p JOIN pkg_campaign_run_contact j
                ON j.run_id=p.id_campaign_run AND j.phone_id=p.id_phonenumber AND j.user_id=p.id_user
                WHERE p.id_campaign_run=:run AND p.id_user=:owner AND p.id_campaign=:campaign

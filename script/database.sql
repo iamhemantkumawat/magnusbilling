@@ -336,6 +336,7 @@ DROP TABLE IF EXISTS `pkg_campaign`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `pkg_campaign` (
+  `voice_flow` TEXT NULL,
   `voice_audio_key` CHAR(1) NULL,
   `voice_budget` DECIMAL(18,6) UNSIGNED NOT NULL DEFAULT 0,
   `voice_sip_id` INT NULL,
@@ -530,12 +531,14 @@ UNLOCK TABLES;
 -- Table structure for table `pkg_campaign_report`
 --
 
+CREATE TABLE IF NOT EXISTS pkg_voice_tts (id TINYINT PRIMARY KEY, engine VARCHAR(16) NOT NULL, voice VARCHAR(40) NOT NULL, model VARCHAR(40) NOT NULL);
 DROP TABLE IF EXISTS `pkg_campaign_report`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;
 CREATE TABLE `pkg_campaign_report` (
   `id` int NOT NULL AUTO_INCREMENT,
   `id_campaign` int NOT NULL,
+  `key_path` VARCHAR(8) NULL,
   `prompt_key` CHAR(1) NULL,
   `followup_key` CHAR(1) NULL,
   `id_campaign_run` bigint DEFAULT NULL,

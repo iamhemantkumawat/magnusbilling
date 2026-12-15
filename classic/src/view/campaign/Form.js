@@ -104,6 +104,8 @@ Ext.define('MBilling.view.campaign.Form', {
                                 voice = !type || type.getValue() == null || Number(type.getValue()) === 1;
                             value = voice ? value : 'scheduled';
                             field.setVisible(voice);
+                            var panel = field.up('tabpanel');
+                            if (panel && panel.rendered) me.updateSteps(panel);
                             var origin = me.down('[name=voice_sip_id]'),
                                 plan = me.down('[name=id_plan]'),
                                 caller = me.down('[name=callerid]');
@@ -416,7 +418,178 @@ Ext.define('MBilling.view.campaign.Form', {
                 }]
             }]
         }];
+        var steps = me.items[0].items;
+        steps.push({
+            title: 'Audio & IVR', scrollable: true, bodyPadding: 14,
+            items: [
+                {xtype: 'hiddenfield', name: 'voice_flow', allowBlank: true},
+                {xtype: 'component', html: '<h3>Audio library and call menu</h3>Reuse a campaign recording or route keypresses to a SIP account, queue or DID IVR. Linked recordings follow changes to the source campaign. A menu replaces the standard second prompt, polls and forwarding.'},
+                {xtype: 'button', margin: '12 0', text: 'Build menu / choose recording', handler: function () { me.voiceOptions(false); }},
+                {xtype: 'component', itemId: 'routePreview'}
+            ]
+        }, {
+            title: 'Review', itemId: 'voiceReview', bodyPadding: 16, scrollable: true,
+            items: [{xtype: 'component', itemId: 'summary'}]
+        });
+        if (App.user.isAdmin) {
+            steps[steps.length - 3].items.push({xtype: 'button', text: 'Campaign speech settings (root)',
+                handler: function () { me.voiceOptions(true); }});
+        }
+        // Keep the original field instances and native save/upload path.
+        var general = steps[0], forward = steps[1], schedule = steps[2], limits = steps[3],
+            messages = steps[4], speech = steps[5], menu = steps[6], review = steps[7],
+            contacts = {title: 'Contacts', items: []}, prompts = {title: 'Prompts', items: []};
+        general.items = general.items.filter(function (item) {
+            if (item.xtype === 'fieldset' || item.name === 'restrict_phone') {
+                contacts.items.push(item);
+            } else if (['audio','audio_2','voice_audio_key'].indexOf(item.name) >= 0) {
+                prompts.items.push(item);
+            } else {
+                return true;
+            }
+            return false;
+        });
+        prompts.items = prompts.items.concat(speech.items);
+        contacts.items.unshift({xtype: 'component', margin: '0 0 12',
+            html: 'Select one or more contact lists. Voice calls require recorded consent. Duplicate numbers are combined for each run.'});
+        menu.items = prompts.items.concat(menu.items);
+        menu.title = 'Audio & IVR';
+        forward.items.unshift({xtype: 'component', margin: '0 0 12', html: 'Standard forwarding applies only when the IVR builder has no routes.'});
+        schedule.itemId = 'campaignSchedule';
+        messages.itemId = 'campaignMessages';
+        me.items[0].deferredRender = false;
+        me.items[0].items = [general, contacts, menu, forward, schedule, limits, messages, review];
+        Ext.Array.each(steps, function (step) { step.scrollable = true; });
         me.callParent(arguments);
+    },
+    voiceOptions: function (speech) {
+        var me = this, form = me.getForm(), record = form.getRecord(),
+            owner = form.findField('id_user').getValue();
+        Ext.Ajax.request({
+            url: 'index.php/campaign/voiceOptions', method: 'POST',
+            params: {owner: owner, campaign: record ? record.get('id') : 0},
+            callback: function (options, ok, response) {
+                var data = ok && Ext.decode(response.responseText, true);
+                if (me.destroyed) return;
+                if (!data || !data.success) return Ext.Msg.alert('Campaign', 'Could not load account options.');
+                if (!speech) return me.menuEditor(data.options);
+                if (!data.root) return Ext.Msg.alert('Speech', 'Only root can change these settings.');
+                var cfg = data.tts || {}, win = Ext.create('Ext.window.Window', {
+                    title: 'Campaign speech settings', modal: true, width: 440, layout: 'fit',
+                    items: [{xtype: 'form', bodyPadding: 16, defaults: {anchor: '100%', labelWidth: 100},
+                        items: [
+                            {xtype: 'component', html: 'Applies to all voice campaigns. ElevenLabs uses the server API key. Blank IDs use the server defaults.', margin: '0 0 14'},
+                            {xtype: 'combo', name: 'engine', fieldLabel: 'Engine', editable: false, queryMode: 'local',
+                                store: [['default','System default'],['elevenlabs','ElevenLabs']], value: cfg.engine || 'default'},
+                            {xtype: 'textfield', name: 'voice', fieldLabel: 'Voice ID', value: cfg.voice || '', minLength: 10, maxLength: 40},
+                            {xtype: 'textfield', name: 'model', fieldLabel: 'Model ID', value: cfg.model || '', minLength: 3, maxLength: 40}
+                        ]
+                    }],
+                    buttons: [{text: 'Save speech settings', handler: function () {
+                        var settings = win.down('form').getForm();
+                        if (!settings.isValid()) return;
+                        Ext.Ajax.request({url: 'index.php/campaign/voiceTts', method: 'POST', params: settings.getValues(),
+                            callback: function (o, success, r) {
+                                var result = success && Ext.decode(r.responseText, true);
+                                if (result && result.success) win.close();
+                                else Ext.Msg.alert('Speech', 'Settings could not be saved. Check the IDs and root access.');
+                            }});
+                    }}]
+                });
+                win.show();
+            }
+        });
+    },
+    menuEditor: function (options) {
+        var me = this, field = me.getForm().findField('voice_flow'),
+            flow = Ext.decode(field.getValue() || '{}', true) || {},
+            actions = [['play','Play recording'],['pjsip','SIP account'],['queue','Queue'],['ivr','DID IVR'],['end','End call']],
+            win, path, kind, target, grid;
+        function refresh() {
+            var rows = Object.keys(flow).sort().map(function (key) {
+                var parts = flow[key].split(':'), type = parts.shift(), value = parts.join(':'),
+                    match = Ext.Array.findBy(options[type] || [], function (row) { return row[0] === value; });
+                return {key: key, digits: key.slice(1) || 'Greeting', action: actions.filter(function (a) { return a[0] === type; })[0][1],
+                    label: type === 'end' ? '' : match ? match[1] : 'Unavailable'};
+            });
+            grid.getStore().loadData(rows);
+        }
+        function setTargets(type) {
+            target.clearValue();
+            target.setDisabled(type === 'end');
+            target.getStore().loadData((options[type] || []).map(function (row) { return {id: row[0], name: row[1]}; }));
+        }
+        function change(remove) {
+            var key = 'p' + path.getValue(), type = kind.getValue(), id = target.getValue();
+            if (!path.isValid()) return;
+            if (!remove) {
+                if (key === 'p' && type !== 'play') return Ext.Msg.alert('Greeting', 'Select Play recording for the greeting.');
+                if (key.length > 2 && (flow[key.slice(0,-1)] || '').indexOf('play:') !== 0)
+                    return Ext.Msg.alert('Menu', 'Add a recording for the parent key path first.');
+                if (type !== 'end' && !id) return Ext.Msg.alert('Menu', 'Choose an available destination.');
+                if (!flow[key] && Object.keys(flow).length >= 100) return Ext.Msg.alert('Menu', 'Maximum 100 routes.');
+            }
+            if (key !== 'p' && (remove || type !== 'play') && Object.keys(flow).some(function (k) { return k !== key && k.indexOf(key) === 0; }))
+                return Ext.Msg.alert('Menu', 'Remove the child routes first.');
+            if (remove) delete flow[key];
+            else flow[key] = type === 'end' ? type : type + ':' + id;
+            refresh();
+        }
+        win = Ext.create('Ext.window.Window', {
+            title: 'Audio library and IVR builder', modal: true, layout: 'anchor', bodyPadding: 14,
+            width: Math.min(640, Ext.Element.getViewportWidth()), maxHeight: Ext.Element.getViewportHeight(), scrollable: true,
+            defaults: {anchor: '100%', labelWidth: 105},
+            items: [
+                {xtype: 'component', margin: '0 0 12', html: 'Leave the path blank for a library greeting. Otherwise Audio 1 plays first. Example: add a recording at 1, then a queue at 12 for callers who press 1 then 2. Unmapped keys and timeouts end the call.'},
+                {xtype: 'textfield', itemId: 'digits', fieldLabel: 'Key path', emptyText: 'Greeting', regex: /^[0-9]{0,8}$/},
+                {xtype: 'combo', itemId: 'kind', fieldLabel: 'Action', store: actions, value: 'play', queryMode: 'local', editable: false,
+                    listeners: {change: function (box, value) { if (target) setTargets(value); }}},
+                {xtype: 'combo', itemId: 'target', fieldLabel: 'Destination', displayField: 'name', valueField: 'id',
+                    store: {fields: ['id','name'], data: []}, queryMode: 'local', forceSelection: true, minChars: 0,
+                    emptyText: 'Search this account', listConfig: {getInnerTpl: function () { return '{name:htmlEncode}'; }}},
+                {xtype: 'toolbar', items: [{text: 'Add / replace', handler: function () { change(false); }},
+                    {text: 'Remove path', handler: function () { change(true); }}]},
+                {xtype: 'grid', height: 190, store: {fields: ['key','digits','action','label'], data: []},
+                    columns: [{text: 'Path', dataIndex: 'digits'}, {text: 'Action', dataIndex: 'action', width: 145},
+                        {text: 'Destination', dataIndex: 'label', flex: 1, renderer: Ext.String.htmlEncode}],
+                    listeners: {itemclick: function (view, row) {
+                        var key = row.get('key'), parts = flow[key].split(':');
+                        path.setValue(key.slice(1)); kind.setValue(parts.shift()); target.setValue(parts.join(':') || null);
+                    }}}
+            ],
+            buttons: [{text: 'Cancel', handler: function () { win.close(); }}, {text: 'Apply to campaign', handler: function () {
+                field.setValue(Object.keys(flow).length ? Ext.encode(flow) : '');
+                me.refreshReview();
+                win.close();
+            }}]
+        });
+        path = win.down('#digits'); kind = win.down('#kind'); target = win.down('#target'); grid = win.down('grid');
+        win.show(); setTargets('play'); refresh();
+    },
+    refreshReview: function () {
+        var me = this, form = me.getForm(), encode = Ext.String.htmlEncode,
+            flow = Ext.decode(form.findField('voice_flow').getValue() || '{}', true) || {},
+            menu = Object.keys(flow).sort().map(function (key) {
+                return '<p>' + encode(key.slice(1) || 'Greeting') + ' → ' + encode(flow[key]) + '</p>';
+            }).join('') || '<p>Standard playback and forwarding</p>';
+        me.down('#routePreview').update(menu);
+        var summary = ['name','id_phonebook','voice_sip_id','callerid','voice_mode','startingdate','expirationdate','daily_start_time','daily_stop_time','voice_budget','voice_retries','voice_interval','frequency','audio','audio_2','voice_audio_key','tts_audio','tts_audio2','digit_authorize','type_0','id_sip_0','id_queue_0','id_ivr_0'].map(function (name) {
+            var field = form.findField(name);
+            if (!field || field.hidden || field.disabled) return '';
+            var value = (field.getRawValue && field.getRawValue()) || field.getValue();
+            if (name === 'id_phonebook' && field.getValueRecords) {
+                value = field.getValueRecords().map(function (row) { return row.get(field.displayField); }).join(', ');
+            }
+            return '<p><b>' + encode(field.getFieldLabel() || 'Contact lists') + '</b> &nbsp; ' +
+                encode(String(value == null || value === '' ? '—' : value)) + '</p>';
+        }).join('');
+        me.down('#summary').update('<h3>Review campaign</h3>' + summary + '<h3>Call menu</h3>' + menu +
+            '<p>Save to apply changes. Start manual campaigns from Campaigns Dashboard.</p>');
+    },
+    syncWizard: function (panel, voice, mode) {
+        var schedule = panel.down('#campaignSchedule'), messages = panel.down('#campaignMessages');
+        if (schedule && schedule.tab) schedule.tab.setVisible(!voice || mode === 'scheduled');
+        if (messages && messages.tab) messages.tab.setVisible(!voice);
     },
     campaignSteps: function (panel) {
         return panel.items.items.filter(function (card) {
@@ -425,6 +598,10 @@ Ext.define('MBilling.view.campaign.Form', {
     },
     updateSteps: function (panel) {
         if (!panel.rendered) return;
+        var mode = panel.down('[name=voice_mode]'), type = panel.down('[name=type]');
+        if (mode && type) this.syncWizard(panel, type.getValue() == null || Number(type.getValue()) === 1, mode.getValue());
+        if (panel.getActiveTab() && (panel.getActiveTab().getItemId() === 'voiceReview' ||
+            panel.getActiveTab().down('#routePreview'))) this.refreshReview();
         var steps = this.campaignSteps(panel), index = steps.indexOf(panel.getActiveTab());
         panel.down('#stepBack').setDisabled(index <= 0);
         panel.down('#stepNext').setDisabled(index < 0 || index >= steps.length - 1);

@@ -28,7 +28,11 @@ class Tts
     public static function create(&$MAGNUS, $agi, $string)
     {
 
-        if (preg_match('/\|/', $string)) {
+        if (isset($MAGNUS->config['global']['campaign_speech'])) {
+            $settings = $MAGNUS->config['global']['campaign_speech'];
+            $VID_CUSTOM = $settings->voice;
+            $LID_CUSTOM = $settings->model;
+        } elseif (preg_match('/\|/', $string)) {
             $data       = explode('|', $string);
             $LID_CUSTOM = $data[0];
             $VID_CUSTOM = $data[1];

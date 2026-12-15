@@ -860,6 +860,13 @@ class UpdateMysqlCommand extends CConsoleCommand
  UNIQUE KEY run_number(run_id,destination), UNIQUE KEY attempt_token(token),
  KEY pending(run_id,state,due), KEY capacity(user_id,state), KEY archive(state,dispatched)
 ) ENGINE=InnoDB");
+        $this->executeDB("CREATE TABLE IF NOT EXISTS pkg_voice_tts (id TINYINT PRIMARY KEY, engine VARCHAR(16) NOT NULL, voice VARCHAR(40) NOT NULL, model VARCHAR(40) NOT NULL)");
+        if (!$this->columnExists('pkg_campaign', 'voice_flow')) {
+            $this->executeDB("ALTER TABLE pkg_campaign ADD voice_flow TEXT NULL");
+        }
+        if (!$this->columnExists('pkg_campaign_report', 'key_path')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_report ADD key_path VARCHAR(8) NULL");
+        }
         if (!$this->columnExists('pkg_campaign', 'voice_audio_key')) {
             $this->executeDB("ALTER TABLE pkg_campaign ADD voice_audio_key CHAR(1) NULL");
         }
