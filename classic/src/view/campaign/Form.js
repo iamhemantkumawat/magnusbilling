@@ -38,6 +38,20 @@ Ext.define('MBilling.view.campaign.Form', {
 
         me.items = [{
             xtype: 'tabpanel',
+            bbar: [{
+                text: t('Back'), itemId: 'stepBack',
+                handler: function (button) { me.moveStep(button.up('tabpanel'), -1); }
+            }, '->', {
+                xtype: 'tbtext', itemId: 'stepLabel'
+            }, '->', {
+                text: t('Next'), itemId: 'stepNext',
+                handler: function (button) { me.moveStep(button.up('tabpanel'), 1); }
+            }],
+            listeners: {
+                afterrender: me.updateSteps,
+                tabchange: me.updateSteps,
+                scope: me
+            },
             defaults: {
                 border: false,
                 defaultType: 'textfield',
@@ -183,6 +197,8 @@ Ext.define('MBilling.view.campaign.Form', {
                     items: [{
                         xtype: 'phonebooktag',
                         name: 'id_phonebook',
+                        emptyText: 'Search and select contact lists',
+                        filterPickList: true,
                         fieldLabel: t(''),
                         labelWidth: 10,
                         anchor: '100%',
@@ -391,5 +407,32 @@ Ext.define('MBilling.view.campaign.Form', {
             }]
         }];
         me.callParent(arguments);
+    },
+    campaignSteps: function (panel) {
+        return panel.items.items.filter(function (card) {
+            return card.tab && !card.tab.hidden && !card.tab.disabled && !card.disabled;
+        });
+    },
+    updateSteps: function (panel) {
+        if (!panel.rendered) return;
+        var steps = this.campaignSteps(panel), index = steps.indexOf(panel.getActiveTab());
+        panel.down('#stepBack').setDisabled(index <= 0);
+        panel.down('#stepNext').setDisabled(index < 0 || index >= steps.length - 1);
+        panel.down('#stepLabel').setText(index < 0 ? '' : (index + 1) + ' / ' + steps.length);
+    },
+    moveStep: function (panel, direction) {
+        var steps = this.campaignSteps(panel), active = panel.getActiveTab(),
+            index = steps.indexOf(active), target = steps[index + direction];
+        if (index < 0 || !target) return;
+        if (direction > 0) {
+            var invalid = active.query('[isFormField]').filter(function (field) {
+                return field.isVisible(true) && !field.disabled && !field.isValid();
+            });
+            if (invalid.length) {
+                invalid[0].focus();
+                return;
+            }
+        }
+        panel.setActiveTab(target);
     }
 });

@@ -77,59 +77,63 @@ Ext.define('MBilling.view.campaignDashboard.List', {
             hidden: true,
             hideable: App.user.isAdmin
         }, {
-            header: t('Campaign'),
-            dataIndex: 'name',
-            flex: 4
+            header: t('Campaign'), dataIndex: 'name', flex: 2, minWidth: 150,
+            renderer: Ext.String.htmlEncode
         }, {
-            header: t('Calls being placed'),
-            dataIndex: 'callsPlaced',
-            flex: 4
+            header: t('Run status'), dataIndex: 'runStatus', width: 105
         }, {
-            header: t('Calls ringing'),
-            dataIndex: 'callsringing',
-            flex: 4
+            header: 'Progress', dataIndex: 'runProgress', minWidth: 155, flex: 2,
+            renderer: function (value, meta, record) {
+                if (!record.get('runId')) return '—';
+                var total = Number(record.get('callsTotalNumbers')) || 0,
+                    done = Math.max(0, total - record.get('callsRemaningToDial')),
+                    pct = Math.min(100, Math.max(0, Number(value) || 0));
+                return done + ' / ' + total + ' · ' + pct + '%' +
+                    '<div style="height:4px;background:#e3e9ef;border-radius:2px">' +
+                    '<div style="height:100%;background:#087e77;width:' + pct + '%"></div></div>';
+            }
         }, {
-            header: t('Calls in transfer'),
-            dataIndex: 'callsInTransfer',
-            flex: 4
+            header: 'Remaining', dataIndex: 'callsRemaningToDial', width: 104
         }, {
-            header: t('Calls transfered'),
-            dataIndex: 'callsTransfered',
-            flex: 4
+            header: 'In flight', tooltip: 'Active attempts, including calls waiting for an answer',
+            dataIndex: 'runActive', width: 82
         }, {
-            header: t('Total numbers'),
-            dataIndex: 'callsTotalNumbers',
-            flex: 4
+            header: t('Answered'), dataIndex: 'runAnswered', width: 94
         }, {
-            header: t('Dialed today'),
-            dataIndex: 'callsDialedtoday',
-            flex: 4
+            header: t('Failed'), dataIndex: 'runFailed', width: 74
         }, {
-            header: t('Leads remaining to dial'),
-            dataIndex: 'callsRemaningToDial',
-            flex: 4
+            header: 'Retries', dataIndex: 'runRetries', width: 75
         }, {
-            header: 'Spent', dataIndex: 'voiceSpent', flex: 3
+            header: 'Est. finish', dataIndex: 'runEta', width: 135,
+            tooltip: 'Local time based on average progress including pauses. Available after one minute and three completed contacts.',
+            renderer: function (seconds, meta, record) {
+                if (record.get('runStatus') !== 'running' || !(seconds > 0)) return '—';
+                return '~ ' + Ext.Date.format(new Date(Date.now() + seconds * 1000), 'd M H:i');
+            }
         }, {
-            header: 'Pause at', dataIndex: 'voiceBudget', flex: 3,
+            header: 'Spent', dataIndex: 'voiceSpent', width: 102
+        }, {
+            header: 'Pause at', dataIndex: 'voiceBudget', width: 102,
             renderer: function (value) { return Number(value) > 0 ? value : 'Off'; }
         }, {
-            header: 'Progress', dataIndex: 'runProgress', flex: 3,
-            renderer: function (v) { return (v || 0) + '%'; }
+            header: 'Run message', dataIndex: 'runError', minWidth: 190, flex: 2,
+            renderer: function (value, meta) {
+                var message = Ext.String.htmlEncode(value || '');
+                meta.tdAttr = 'title="' + message + '"';
+                return message;
+            }
         }, {
-            header: 'Run message', dataIndex: 'runError', flex: 4
+            header: t('Calls being placed'), dataIndex: 'callsPlaced', hidden: true
         }, {
-            header: t('Run status'),
-            dataIndex: 'runStatus',
-            flex: 3
+            header: t('Calls ringing'), dataIndex: 'callsringing', hidden: true
         }, {
-            header: t('Run answered'),
-            dataIndex: 'runAnswered',
-            flex: 3
+            header: t('Calls in transfer'), dataIndex: 'callsInTransfer', hidden: true
         }, {
-            header: t('Run failed'),
-            dataIndex: 'runFailed',
-            flex: 3
+            header: t('Calls transfered'), dataIndex: 'callsTransfered', hidden: true
+        }, {
+            header: t('Total numbers'), dataIndex: 'callsTotalNumbers', hidden: true
+        }, {
+            header: t('Dialed today'), dataIndex: 'callsDialedtoday', hidden: true
         }];
         me.sessionLoad = Ext.create('Ext.util.DelayedTask', function() {
             me.store.load();
