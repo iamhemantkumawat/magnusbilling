@@ -22,9 +22,6 @@ Ext.define('MBilling.view.campaignDashboard.Controller', {
     extend: 'Ext.ux.app.ViewController',
     requires: ['MBilling.view.campaignDashboard.RunMonitor'],
     alias: 'controller.campaigndashboard',
-    onLiveDetails: function () { this.list.showReport('active'); },
-    onKeyDetails: function () { this.list.showReport('responses'); },
-
     runAction: function (action) {
         var me = this,
             selected = me.list.getSelectionModel().getSelection()[0];
@@ -48,7 +45,7 @@ Ext.define('MBilling.view.campaignDashboard.Controller', {
                 success: function (response) {
                     response = Ext.decode(response.responseText);
                     if (response.success && response.run) {
-                        me.list.showReport('all', selected, response.run.id);
+                        me.list.showReport('active', selected, response.run.id);
                     }
                     Ext.ux.Alert.alert(
                         response[me.nameSuccessRequest] ? me.titleSuccess : me.titleError,
@@ -88,6 +85,15 @@ Ext.define('MBilling.view.campaignDashboard.Controller', {
     onStartCampaign: function () { this.runAction('start'); },
     onPauseCampaign: function () { this.runAction('pause'); },
     onResumeCampaign: function () { this.runAction('resume'); },
-    onStopCampaign: function () { this.runAction('stop'); },
+    onStopCampaign: function () {
+        var me = this, row = me.list.getSelectionModel().getSelection()[0];
+        if (!row) return;
+        var runId = row.get('runId');
+        Ext.Msg.confirm('Stop campaign', 'Cancel remaining numbers for ' + Ext.String.htmlEncode(row.get('name')) +
+            '? Calls already in progress may finish.', function (answer) {
+                var current = !me.destroyed && me.list.getSelectionModel().getSelection()[0];
+                if (answer === 'yes' && current && current.get('runId') === runId) me.runAction('stop');
+            });
+    },
     formHidden: true
 });

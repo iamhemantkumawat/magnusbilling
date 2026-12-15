@@ -120,7 +120,10 @@ class MassiveCall
 
         $agi->answer();
 
-        $sql = "UPDATE pkg_campaign_report SET status = 3 WHERE id_phonenumber = $idPhonenumber AND id_campaign = $idCampaign$campaignRunCondition ORDER BY id DESC LIMIT 1";
+        // Match the answered leg to a bridge without guessing from a reused phone number.
+        $uid = (string)($agi->request['agi_uniqueid'] ?? '');
+        $live = $voice && preg_match('/^[a-zA-Z0-9_.-]{1,64}$/D', $uid) ? ",live_uid='$uid'" : '';
+        $sql = "UPDATE pkg_campaign_report SET status = 3$live WHERE id_phonenumber = $idPhonenumber AND id_campaign = $idCampaign$campaignRunCondition ORDER BY id DESC LIMIT 1";
         $agi->verbose($sql, 25);
         $agi->exec($sql);
 

@@ -16,7 +16,7 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
             var row = list.store.getById(Number(campaign));
             if (row) {
                 list.getSelectionModel().select(row, false, true);
-                list.showReport('all', row, run);
+                list.showReport('active', row, run);
             } else {
                 Ext.Msg.alert('Campaign started', 'Find your campaign in the dashboard to see run progress.');
             }
@@ -25,7 +25,10 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
         else list.store.load({callback: selectRun});
     },
     attach: function (module) {
-        var campaign, run;
+        var campaign, run, pinned = false, lastHistory = 0, admin = !!App.user.isAdmin;
+        var labels = {all: 'All numbers', active: 'Live calls', one: 'Pressed 1', responses: 'All keys',
+            routes: 'Transfers', failed: 'Failed', pending: 'Waiting', answered: 'Answered'};
+        if (admin) labels.network = 'All live campaigns';
         var win, timer, version = 0, pending = 0, history = 0, page = 0, mode = 'all';
         function grid(id, columns, size) {
             return {
@@ -42,7 +45,14 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
             };
         }
         function move(id, step) {
-            if (id === 'runs') { history += step; run = null; page = 0; }
+            if (id === 'runs') {
+                lastHistory = 0;
+                history += step;
+                pinned = history > 0;
+                run = null;
+                if (mode === 'network') return choose('all');
+                page = 0;
+            }
             else page += step;
             refresh(true);
         }
@@ -67,20 +77,34 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
                 }});
         }
         function refresh(clear) {
-            if (!campaign || win.destroyed) return;
-            if (clear) win.down('#contacts').getStore().removeAll();
+            if ((!campaign && mode !== 'network') || win.destroyed) return;
+            if (clear) {
+                var contactsPanel = win.down('#contacts');
+                contactsPanel.getStore().removeAll();
+                contactsPanel.down('#prev').disable();
+                contactsPanel.down('#more').disable();
+            }
             var token = ++version;
+            function detail() {
+                win.down('#contacts').setTitle(mode === 'network' ? 'Live calls across campaigns' :
+                    'Run ' + Number(run) + ' · ' + labels[mode]);
+                request('contacts','runDetails',{id_run: run || 0, mode: mode, offset: page * 50}, page, token);
+            }
+            if (mode === 'network') return detail();
+            if (run && Date.now() - lastHistory < 15000) return detail();
             request('runs','runHistory',{id: campaign, offset: history * 25}, history, token, function (panel) {
-                var store = panel.getStore(), row = store.findRecord('id', String(run), 0, false, true, true) || store.first();
+                lastHistory = Date.now();
+                var store = panel.getStore(), row = (pinned && store.findRecord('id', String(run), 0, false, true, true)) || store.first();
                 if (!row) {
+                    run = null;
                     win.down('#contacts').getStore().removeAll();
                     win.down('#contacts').setTitle('No runs yet');
                     return;
                 }
                 panel.getSelectionModel().select(row, false, true);
+                if (run && Number(run) !== Number(row.get('id'))) page = 0;
                 run = row.get('id');
-                win.down('#contacts').setTitle('Run ' + Number(run) + ' · Latest attempt per contact');
-                request('contacts','runDetails',{id_run: run, mode: mode, offset: page * 50}, page, token);
+                detail();
             });
         }
         var runs = grid('runs', [
@@ -89,36 +113,58 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
             ['failed_attempts','Failed attempts',130],['failed_count','Final failures',115],
             ['remaining_count','Remaining'],['responses','Key responses',125],['routed','Route attempts',135],
             ['voice_spent','Total sell',125],['retry_count','Retries']
-        ], '45%');
-        runs.minHeight = 126;
+        ], '38%');
+        runs.minHeight = 138;
         runs.title = 'Run history · Select a row to inspect contacts';
         runs.listeners = {itemclick: function (g, row) {
-            run = row.get('id'); page = 0; refresh(true);
+            pinned = true;
+            run = row.get('id');
+            choose(mode === 'network' || mode === 'active' ? 'all' : mode);
         }};
-        var contacts = grid('contacts', [
-            ['destination','Number',175],['state','Contact status',140],['attempted','Last dial',170],
-            ['attempts','Attempts'],['digits','Keys pressed',130],['route_type','Route'],
-            ['target_name','Transfer destination',190],['outcome','Transfer result',155],['route_result','Detail',150]
-        ]);
-        contacts.minHeight = 155;
-        contacts.title = 'Contact details';
-        contacts.tbar = [{xtype: 'combo', itemId: 'contactFilter', fieldLabel: 'Show', labelWidth: 45, width: 265,
+        var columns = [['destination','Number',155],['stage','Call status',140],['digits','Keys',70],
+            ['agent','Connected SIP',155],['route_type','Route',85],['target_name','Destination',160],
+            ['outcome','Transfer result',135],['attempted','Last dial',158],['attempts','Attempts',80],['route_result','Detail',130]];
+        if (admin) {
+            columns.unshift(['username','User',115],['campaign','Campaign',145]);
+            columns.splice(6,0,['trunk','Trunk',130]);
+        }
+        var contacts = grid('contacts', columns);
+        contacts.minHeight = 164;
+        contacts.title = 'Call activity';
+        function choose(value) {
+            mode = value;
+            page = 0;
+            win.down('#contactFilter').setValue(mode);
+            Ext.each(win.query('button[reportMode]'), function (btn) {
+                btn.toggle(btn.reportMode === mode, true);
+            });
+            refresh(true);
+        }
+        var shortcuts = ['active','one','responses','routes'];
+        if (admin) shortcuts.unshift('network');
+        var buttons = shortcuts.map(function (key) {
+            return {text: labels[key], reportMode: key, enableToggle: true,
+                handler: function () { choose(key); }};
+        });
+        buttons.push('->', {xtype: 'combo', itemId: 'contactFilter', width: 185,
             editable: false, queryMode: 'local', value: 'all', valueField: 'field1', displayField: 'field2',
-            store: [['all','All contacts'],['active','In flight'],['pending','Pending'],['answered','Answered'],
-                ['failed','Final failures'],['responses','Key responses'],['routes','Route attempts']],
-            listeners: {select: function (box) { mode = box.getValue(); page = 0; refresh(true); }}},
-            '->', {xtype: 'tbtext', text: 'Routing does not confirm pickup · Refreshes every 5 seconds'}];
+            store: Object.keys(labels).map(function (key) { return [key,labels[key]]; }),
+            listeners: {select: function (box) { choose(box.getValue()); }}});
+        contacts.tbar = {enableOverflow: true, items: buttons};
         // The Home dashboard also registers the generic container alias.
         win = module.add(Ext.create('Ext.container.Container', {
             region: 'south', split: true, height: '65%', minHeight: 295,
             layout: 'border', items: [runs, contacts],
-            listeners: {destroy: function () { clearInterval(timer); version++; }}
+            listeners: {destroy: function () { clearTimeout(timer); version++; }}
         }));
         win.inspect = function (row, selectedRun, filter) {
             version++;
             campaign = win.campaignId = row && row.getId();
             run = selectedRun || (row && row.get('runId'));
+            pinned = false;
+            lastHistory = 0;
             mode = filter || 'all';
+            if (mode === 'all' && row && (Number(row.get('runActive')) || row.get('runStatus') === 'running')) mode = 'active';
             history = page = 0;
             win.down('#contactFilter').setValue(mode);
             win.down('#runs').setTitle(row ? 'Run history · ' + Ext.String.htmlEncode(row.get('name')) : 'Select a campaign');
@@ -130,11 +176,15 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
                 grid.down('#more').disable();
                 grid.down('#page').setText('');
             });
-            refresh(true);
+            choose(mode);
         };
-        timer = setInterval(function () {
-            if (!pending && !win.destroyed && win.isVisible(true)) refresh(false);
-        }, 5000);
+        function tick() {
+            if (win.destroyed) return;
+            if (!pending && !document.hidden && win.isVisible(true)) refresh(false);
+            var list = module.down('campaigndashboardlist');
+            timer = setTimeout(tick, Math.max(5, Number(list && list.refreshTime) || 5) * 1000);
+        }
+        timer = setTimeout(tick, 5000);
         return win;
     }
 });

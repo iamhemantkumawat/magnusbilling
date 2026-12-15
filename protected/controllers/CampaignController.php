@@ -553,30 +553,43 @@ class CampaignController extends Controller
     public function actionRunDetails()
     {
         $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
-        $run = CampaignRun::model()->findByPk((int)($_POST['id_run'] ?? 0));
-        $campaign = $run ? $this->findAuthorizedCampaignForDispatch($run->id_campaign) : null;
-        if (!$campaign || (int)$campaign->id_user !== (int)$run->id_user) {
-            $this->campaignResponse(false, 'Run unavailable', 404);
-            return;
-        }
-        $keys = ($_POST['mode'] ?? '') === 'keys';
+        $session = Yii::app()->session;
+        $mode = (string)($_POST['mode'] ?? 'all');
         $offset = max(0, (int)($_POST['offset'] ?? 0));
-        $sql = $keys
-            ? "SELECT j.destination, p.key_path, p.prompt_key, p.followup_key, FROM_UNIXTIME(p.unix_timestamp) AS attempted
-               FROM pkg_campaign_report p JOIN pkg_campaign_run_contact j
-               ON j.run_id=p.id_campaign_run AND j.phone_id=p.id_phonenumber AND j.user_id=p.id_user
-               WHERE p.id_campaign_run=:run AND p.id_user=:owner AND p.id_campaign=:campaign
-               AND (p.prompt_key IS NOT NULL OR p.followup_key IS NOT NULL) ORDER BY p.id DESC"
-            : "SELECT j.destination, j.dispatched AS attempted, j.attempts
-               FROM pkg_campaign_run_contact j JOIN pkg_campaign_run r ON r.id=j.run_id
-               WHERE j.run_id=:run AND j.user_id=:owner AND r.id_campaign=:campaign
-               AND j.state='active' ORDER BY j.id DESC";
-        $filters = ['all'=>'1=1','active'=>"j.state='active'",'failed'=>"j.state='failed'",
-            'answered'=>"j.state='answered'",'pending'=>"j.state='pending'",
-            'routes'=>'p.route_type IS NOT NULL','responses'=>"(p.prompt_key IS NOT NULL OR p.followup_key IS NOT NULL OR p.key_path<>'')"];
-        $filter = $filters[$_POST['mode'] ?? ''] ?? null;
-        if ($filter) {
-            $sql = "SELECT j.destination,j.state,j.attempts,j.dispatched attempted,
+        $admin = $session['isAdmin'] && !$session['isAgent'] && !$session['isClient'];
+        $columns = $admin ? 'u.username,c.name AS campaign,t.trunkcode AS trunk,' : '';
+        $joins = $admin ? 'JOIN pkg_user u ON u.id=j.user_id LEFT JOIN pkg_trunk t ON t.id=j.voice_trunk' : '';
+        if ($mode === 'network' && $admin) {
+            $scope = "j.state='active'";
+            $params = [];
+            if ($session['adminLimitUsers']) {
+                $scope .= ' AND u.id_group IN (SELECT id_group FROM pkg_group_user_group WHERE id_group_user=:grp)';
+                $params[':grp'] = (int)$session['id_group'];
+            }
+        } else {
+            $run = CampaignRun::model()->findByPk((int)($_POST['id_run'] ?? 0));
+            $campaign = $run ? $this->findAuthorizedCampaignForDispatch($run->id_campaign) : null;
+            if (!$campaign || (int)$campaign->id_user !== (int)$run->id_user) {
+                $this->campaignResponse(false, 'Run unavailable', 404);
+                return;
+            }
+            $params = [':run'=>$run->id, ':owner'=>$run->id_user, ':campaign'=>$campaign->id];
+            $filters = ['all'=>'1=1','active'=>"j.state='active'", 'live'=>"j.state='active'",
+                'failed'=>"j.state='failed'", 'answered'=>"j.state='answered'", 'pending'=>"j.state='pending'",
+                'routes'=>'p.route_type IS NOT NULL','one'=>"(p.prompt_key='1' OR p.followup_key='1' OR p.key_path LIKE '%1%')",
+                'responses'=>"(p.prompt_key IS NOT NULL OR p.followup_key IS NOT NULL OR p.key_path<>'')"];
+            $scope = 'j.run_id=:run AND j.user_id=:owner AND r.id_campaign=:campaign AND ' .
+                ($filters[$mode === 'keys' ? 'responses' : $mode] ?? '1=0');
+        }
+        $sql = "SELECT $columns j.user_id owner,p.live_uid,j.destination,j.state,j.attempts,j.dispatched attempted,
+                p.key_path,p.prompt_key,p.followup_key,
+                CASE WHEN j.state<>'active' THEN j.state
+                    WHEN p.route_result='IVR_ENTERED' THEN 'In IVR'
+                    WHEN p.route_type='queue' AND p.route_result='ROUTING' THEN 'Queue requested'
+                    WHEN p.route_result IN ('REQUESTED','ROUTING') THEN 'Transferring'
+                    WHEN p.route_result IS NOT NULL THEN 'Finishing'
+                    WHEN p.status IN (3,4,7) OR p.live_uid IS NOT NULL THEN 'Answered'
+                    ELSE 'Dialing' END stage,
                 COALESCE(NULLIF(p.key_path,''), CONCAT_WS('',p.prompt_key,p.followup_key)) digits,
                 p.route_type, p.route_result,
                 CASE WHEN p.route_type IS NOT NULL THEN COALESCE(s.name,q.name,i.name,'Unavailable') END target_name,
@@ -590,17 +603,18 @@ class CampaignController extends Controller
                     WHEN p.route_result IS NOT NULL THEN 'Failed'
                 END outcome
                 FROM pkg_campaign_run_contact j JOIN pkg_campaign_run r ON r.id=j.run_id
+                JOIN pkg_campaign c ON c.id=r.id_campaign AND c.id_user=r.id_user AND r.id_user=j.user_id
+                $joins
                 LEFT JOIN pkg_campaign_report p ON p.id=(SELECT MAX(x.id) FROM pkg_campaign_report x
                     WHERE x.id_campaign_run=j.run_id AND x.id_phonenumber=j.phone_id
                     AND x.id_user=j.user_id AND x.id_campaign=r.id_campaign)
                 LEFT JOIN pkg_sip s ON p.route_type='pjsip' AND s.id=p.route_id AND s.id_user=j.user_id
                 LEFT JOIN pkg_queue q ON p.route_type='queue' AND q.id=p.route_id AND q.id_user=j.user_id
                 LEFT JOIN pkg_ivr i ON p.route_type='ivr' AND i.id=p.route_id AND i.id_user=j.user_id
-                WHERE j.run_id=:run AND j.user_id=:owner AND r.id_campaign=:campaign AND $filter
+                WHERE $scope
                 ORDER BY (j.state='active') DESC,j.dispatched DESC,j.id DESC";
-        }
-        $rows = Yii::app()->db->createCommand($sql . " LIMIT 51 OFFSET " . $offset)
-            ->queryAll(true, [':run'=>$run->id, ':owner'=>$run->id_user, ':campaign'=>$campaign->id]);
+        $rows = Yii::app()->db->createCommand($sql . " LIMIT 51 OFFSET " . $offset)->queryAll(true, $params);
+        CampaignLive::enrich($rows);
         echo json_encode(['success'=>true, 'more'=>count($rows)>50, 'rows'=>array_slice($rows,0,50)]);
     }
 

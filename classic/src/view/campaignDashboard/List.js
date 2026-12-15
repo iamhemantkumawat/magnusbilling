@@ -35,25 +35,21 @@ Ext.define('MBilling.view.campaignDashboard.List', {
         me.buttonUpdateLot = false;
         me.refreshTime = (localStorage && localStorage.getItem('campaignDashBoardRefresh')) || me.refreshTime;
         me.extraButtons = [{
-            text: 'In flight', handler: 'onLiveDetails'
-        }, {
-            text: 'Keypresses', handler: 'onKeyDetails'
-        }, {
             text: t('Start campaign'),
             iconCls: 'play',
-            handler: 'onStartCampaign'
+            itemId: 'ctlStart', disabled: true, handler: 'onStartCampaign'
         }, {
             text: t('Pause'),
             iconCls: 'pause',
-            handler: 'onPauseCampaign'
+            itemId: 'ctlPause', disabled: true, handler: 'onPauseCampaign'
         }, {
             text: t('Resume'),
             iconCls: 'play',
-            handler: 'onResumeCampaign'
+            itemId: 'ctlResume', disabled: true, handler: 'onResumeCampaign'
         }, {
             text: t('Stop'),
             iconCls: 'stop',
-            handler: 'onStopCampaign'
+            itemId: 'ctlStop', disabled: true, handler: 'onStopCampaign'
         }, {
             xtype: 'numberfield',
             field: 'jmlhBrg',
@@ -119,7 +115,7 @@ Ext.define('MBilling.view.campaignDashboard.List', {
                 return '~ ' + Ext.Date.format(new Date(Date.now() + seconds * 1000), 'd M H:i');
             }
         }, {
-            header: 'Spent', dataIndex: 'voiceSpent', width: 102
+            header: 'Total sell', dataIndex: 'voiceSpent', width: 102
         }, {
             header: 'Pause at', dataIndex: 'voiceBudget', width: 102,
             renderer: function (value) { return Number(value) > 0 ? value : 'Off'; }
@@ -130,20 +126,10 @@ Ext.define('MBilling.view.campaignDashboard.List', {
                 meta.tdAttr = 'title="' + message + '"';
                 return message;
             }
-        }, {
-            header: t('Calls being placed'), dataIndex: 'callsPlaced', hidden: true
-        }, {
-            header: t('Calls ringing'), dataIndex: 'callsringing', hidden: true
-        }, {
-            header: t('Calls in transfer'), dataIndex: 'callsInTransfer', hidden: true
-        }, {
-            header: t('Calls transfered'), dataIndex: 'callsTransfered', hidden: true
-        }, {
-            header: t('Total numbers'), dataIndex: 'callsTotalNumbers', hidden: true
-        }, {
-            header: t('Dialed today'), dataIndex: 'callsDialedtoday', hidden: true
         }];
         me.sessionLoad = Ext.create('Ext.util.DelayedTask', function() {
+            if (me.destroyed || !me.module.isVisible(true)) return;
+            if (document.hidden || me.store.isLoading()) return me.onActivateModule();
             var current = me.getSelectionModel().getSelection()[0];
             me.store.load({
                 callback: function (records, operation, success) {
@@ -156,6 +142,7 @@ Ext.define('MBilling.view.campaignDashboard.List', {
         me.callParent(arguments);
         me.mon(me.store, 'load', me.onLoadStore, me);
         me.on('select', function (sm, row) {
+            me.updateControls(row);
             if (me.report && me.report.campaignId !== row.getId()) me.showReport('all', row);
         });
     },
@@ -163,12 +150,22 @@ Ext.define('MBilling.view.campaignDashboard.List', {
         row = row || this.getSelectionModel().getSelection()[0];
         if (this.report) this.report.inspect(row, run, mode);
     },
+    updateControls: function (row) {
+        var me = this, state = row && row.get('runStatus'),
+            running = state === 'running' || state === 'queued', paused = state === 'paused';
+        Ext.Object.each({Start: !running && !paused && !(row && Number(row.get('runActive'))),
+            Pause: running, Resume: paused, Stop: running || paused}, function (key, enabled) {
+            var btn = me.down('#ctl' + key);
+            if (btn) btn.setDisabled(!row || !enabled || me.module.allowUpdate === false);
+        });
+    },
     syncReport: function () {
         var report = this.report, store = this.store;
         if (!report || this.destroyed) return;
         var row = store.getById(report.campaignId) || store.first();
+        this.updateControls(row);
         if (row) this.getSelectionModel().select(row, false, true);
-        if (!row || report.campaignId !== row.getId()) this.showReport('all', row);
+        if (!row || report.campaignId !== row.getId()) report.inspect(row, null, 'all');
     },
     onLoadStore: function() {
         var me = this;
@@ -190,7 +187,7 @@ Ext.define('MBilling.view.campaignDashboard.List', {
         me.callParent(arguments);
     },
     onActivateModule: function() {
-        this.sessionLoad && this.sessionLoad.delay(this.refreshTime * 1000);
+        this.sessionLoad && this.sessionLoad.delay(Math.max(5, Number(this.refreshTime) || 5) * 1000);
     },
     onDeactivateModule: function() {
         this.sessionLoad && this.sessionLoad.cancel();

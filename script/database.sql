@@ -538,6 +538,8 @@ DROP TABLE IF EXISTS `pkg_campaign_report`;
 CREATE TABLE `pkg_campaign_report` (
   `id` int NOT NULL AUTO_INCREMENT,
   `id_campaign` int NOT NULL,
+  `live_uid` VARCHAR(64) NULL,
+  KEY `idx_run_phone` (`id_campaign_run`,`id_phonenumber`,`id`),
   `route_type` VARCHAR(10) NULL,
   `route_id` INT NULL,
   `route_result` VARCHAR(24) NULL,

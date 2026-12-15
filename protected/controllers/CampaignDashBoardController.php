@@ -47,74 +47,16 @@ class CampaignDashBoardController extends Controller
     public function setAttributesModels($attributes, $models)
     {
 
-        $pkCount = is_array($attributes) || is_object($attributes) ? $attributes : [];
-        for ($i = 0; $i < count($pkCount); $i++) {
-            //get all campaign phonebook
-            $modelCampaignPhonebook = CampaignPhonebook::model()->findAll('id_campaign = :key', [':key' => $attributes[$i]['id']]);
-
-            $ids_phone_books = [];
-            foreach ($modelCampaignPhonebook as $key => $phonebook) {
-                $ids_phone_books[] = $phonebook->id_phonebook;
-            }
-
-            //Calls Being Placed
-            $modelCallOnline = CallOnLine::model()->count('id_user = :key AND sip_account LIKE :key1 ',
-                [
-                    ':key'  => $attributes[$i]['id_user'],
-                    ':key1' => 'MC!' . $attributes[$i]['name'] . '%',
-                ]);
-            $attributes[$i]['callsPlaced'] = $modelCallOnline;
-
-            // Calls Ringing
-            $modelCallOnline = CallOnLine::model()->count('id_user = :key AND status LIKE :key1 ',
-                [
-                    ':key'  => $attributes[$i]['id_user'],
-                    ':key1' => 'Ring%',
-                ]);
-            $attributes[$i]['callsringing'] = $modelCallOnline;
-
-            //Calls in Transfer
-            $modelCallOnline = CallOnLine::model()->count('id_user = :key AND status = :key1 ',
-                [
-                    ':key'  => $attributes[$i]['id_user'],
-                    ':key1' => 'Up',
-                ]);
-            $attributes[$i]['callsInTransfer'] = $modelCallOnline;
-
-            //Calls Transfered
-            $criteria = new CDbCriteria();
-            $criteria->addInCondition('id_phonebook', $ids_phone_books);
-            $criteria->addCondition('info LIKE "Forward DTMF%"');
-            $modelPhoneNumber                  = PhoneNumber::model()->count($criteria);
-            $attributes[$i]['callsTransfered'] = $modelPhoneNumber;
-
-            //Total Numbers
-            $criteria = new CDbCriteria();
-            $criteria->addInCondition('id_phonebook', $ids_phone_books);
-            $modelPhoneNumber                    = PhoneNumber::model()->count($criteria);
-            $attributes[$i]['callsTotalNumbers'] = $modelPhoneNumber;
-
-            //Diales Today
-            $modelCdr = CampaignReport::model()->count('unix_timestamp > :key AND id_campaign = :key1',
-                [
-                    ':key'  => strtotime(date('Y-m-d')),
-                    ':key1' => $attributes[$i]['id'],
-                ]);
-            $attributes[$i]['callsDialedtoday'] = $modelCdr;
-
-            //Leads Remaining to Dial
-            $criteria = new CDbCriteria();
-            $criteria->addInCondition('id_phonebook', $ids_phone_books);
-            $criteria->addCondition('status = :key');
-            $criteria->params[':key']              = 1;
-            $modelPhoneNumber                      = PhoneNumber::model()->count($criteria);
-            $attributes[$i]['callsRemaningToDial'] = $modelPhoneNumber;
-
-            $run = CampaignRun::model()->find([
-                'condition' => 'id_campaign = :campaign AND id_user = :owner',
-                'params'    => [':campaign' => (int) $attributes[$i]['id'], ':owner' => (int)$attributes[$i]['id_user']],
-                'order'     => 'id DESC',
-            ]);
+        if (!$attributes) return $attributes;
+        $ids = implode(',', array_map('intval', array_column($attributes, 'id')));
+        if ($ids === '') return $attributes;
+        // One indexed latest-run lookup per visible campaign in a single round trip.
+        $rows = Yii::app()->db->createCommand("SELECT r.* FROM pkg_campaign c
+            JOIN pkg_campaign_run r ON r.id=(SELECT MAX(x.id) FROM pkg_campaign_run x
+            WHERE x.id_campaign=c.id AND x.id_user=c.id_user) WHERE c.id IN ($ids)")->queryAll();
+        $runs = array_column($rows, null, 'id_campaign');
+        foreach ($attributes as $i => $campaign) {
+            $run = (object)($runs[$campaign['id']] ?? []);
             $attributes[$i]['runId'] = isset($run->id) ? (int) $run->id : 0;
             $attributes[$i]['runStatus'] = isset($run->status) ? $run->status : 'idle';
             $attributes[$i]['runQueued'] = 0;
