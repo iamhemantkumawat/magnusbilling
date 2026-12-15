@@ -71,7 +71,7 @@ class ApiAccess
             $modelUser = $modelApi->idUser;
             if (isset($modelUser->id)) {
 
-                $this->checkPermissions($modelApi);
+                $this->checkPermissions($modelApi, $baseController);
 
                 if (isset($_POST['createUser'])) {
                     $this->createUser($baseController);
@@ -170,37 +170,88 @@ class ApiAccess
 
     }
 
-    private function checkPermissions($modelApi)
+    // API key rights supplement the controller's role, ownership and consent checks.
+    private const CUSTOM_RIGHTS = [
+        'campaign' => [
+            'concurrencylimit' => 'r',
+            'voiceoptions' => 'r',
+            'previewspeech' => 'r',
+            'runhistory' => 'r',
+            'rundetails' => 'r',
+            'runstatus' => 'r',
+            'quick' => 'c',
+            'quickpreview' => 'u',
+            'testcampaign' => 'u',
+            'startcampaign' => 'u',
+            'pausecampaign' => 'u',
+            'resumecampaign' => 'u',
+            'stopcampaign' => 'u',
+            'voicetts' => 'u',
+        ],
+        'ivr' => ['previewspeech' => 'r'],
+        'sip' => ['registrationdefaults' => 'r'],
+    ];
+
+    private const STANDARD_RIGHTS = [
+        'read' => 'r', 'destroy' => 'd', 'buy' => 'r', 'liberar' => 'u',
+        'getnewusername' => 'r', 'getnewpassword' => 'r', 'getnewpincallingcard' => 'r',
+        'resendactivationemail' => 'r', 'spycall' => 'd',
+    ];
+
+    public static function allowsAction($controller, $route, array $post, $grants)
     {
-
-        if ($_POST['action'] == 'save' && $_POST['id'] == 0) {
-            $action = 'c';
-        } else if ($_POST['action'] == 'read') {
-            $action = 'r';
-        } else if ($_POST['action'] == 'save' && $_POST['id'] > 0) {
-            $action = 'u';
-        } else if ($_POST['action'] == 'destroy') {
-            $action = 'd';
-        } else if ($_POST['action'] == 'buy') {
-            $action = 'r';
-        } else if ($_POST['action'] == 'liberar') {
-            $action = 'u';
-        } else if ($_POST['action'] == 'getNewUsername') {
-            $action = 'r';
-        } else if ($_POST['action'] == 'getNewPassword') {
-            $action = 'r';
-        } else if ($_POST['action'] == 'getNewPinCallingcard') {
-            $action = 'r';
-        } else if ($_POST['action'] == 'resendActivationEmail') {
-            $action = 'r';
-        } else if ($_POST['action'] == 'spyCall') {
-            $action = 'd';
+        if (!is_string($post['action'] ?? null) || !is_string($grants)) {
+            return false;
         }
+        $module = strtolower($controller);
+        $action = strtolower($post['action']);
+        $custom = self::CUSTOM_RIGHTS[$module] ?? [];
+        // Check the routed operation as well as the signed body, including metadata requests.
+        $parts = explode('/', trim(strtolower($route), '/'));
+        $target = $parts[1] ?? '';
+        if ($custom && ($parts[0] !== $module || $target !== $action)) {
+            return false;
+        }
+        if (isset($custom[$action]) && (!is_string($post['module'] ?? null)
+            || strtolower($post['module']) !== $module)) {
+            return false;
+        }
+        if ($action === 'save') {
+            $id = $post['id'] ?? 0;
+            if ($id === '') {
+                $id = 0;
+            }
+            if ((!is_string($id) && !is_int($id)) || !preg_match('/^[0-9]+$/D', (string)$id)) {
+                return false;
+            }
+            $rights = (int)$id === 0 ? 'c' : 'u';
+        } else {
+            $rights = $custom[$action] ?? self::STANDARD_RIGHTS[$action] ?? null;
+        }
+        if ($rights === null) {
+            return false;
+        }
+        if ($module === 'campaign' && in_array($action, ['startcampaign', 'quickpreview'], true)) {
+            if (isset($post['run_csv'])) {
+                $rights .= 'c';
+            } elseif (isset($post['run_phonebook'])) {
+                $rights .= 'r';
+            }
+        }
+        foreach (str_split($rights) as $right) {
+            if (strpos($grants, $right) === false) {
+                return false;
+            }
+        }
+        return true;
+    }
 
-        if ( ! preg_match('/' . $action . '/', $modelApi->action)) {
+    private function checkPermissions($modelApi, $baseController)
+    {
+        if (!self::allowsAction($baseController->getId(), Yii::app()->request->getPathInfo(), $_POST, $modelApi->action)) {
+            http_response_code(403);
             exit('invalid API action');
         }
-
     }
 
     private function createUser($baseController)
