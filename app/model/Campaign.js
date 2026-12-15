@@ -22,7 +22,7 @@ Ext.define('MBilling.model.Campaign', {
     extend: 'Ext.data.Model',
     fields: ['voice_flow', {name:'type_0',type:'string',defaultValue:''}, 'digit_authorize',
         'id_ivr_0','id_ivr_0_name','id_queue_0','id_queue_0_name','id_sip_0','id_sip_0_name',{name:'voice_audio_key',type:'string'},{name:'voice_budget',type:'float',defaultValue:0},{name:'callerid',type:'string'}, {name:'voice_sip_id',type:'int',useNull:true}, 'voice_sip_name',
-        {name:'voice_mode',type:'string'}, {name:'voice_interval',type:'int'}, {name:'voice_retries',type:'int'}, {
+        {name:'voice_mode',type:'string'}, {name:'voice_interval',type:'int',defaultValue:3}, {name:'voice_retries',type:'int'}, {
         name: 'id',
         type: 'int'
     }, {

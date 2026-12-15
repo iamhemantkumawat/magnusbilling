@@ -134,7 +134,7 @@ Ext.define('MBilling.view.campaign.Form', {
                         afterrender: function (field) { field.fireEvent('change', field, field.getValue()); }
                     }
                 }, {
-                    xtype: 'numberfield', name: 'voice_budget', fieldLabel: 'Pause after spend (0 = off)',
+                    xtype: 'numberfield', name: 'voice_budget', fieldLabel: 'Pause at run cost (0 = off)',
                     value: 0, allowDecimals: true, maxLength: 19, decimalPrecision: 6, decimalSeparator: '.', minValue: 0, maxValue: 999999999999,
                     allowExponential: false, allowBlank: false
                 }, {
@@ -142,7 +142,7 @@ Ext.define('MBilling.view.campaign.Form', {
                     value: 0, minValue: 0, maxValue: 5, allowDecimals: false
                 }, {
                     xtype: 'numberfield', name: 'voice_interval', fieldLabel: 'Retry after (min)',
-                    value: 15, minValue: 1, maxValue: 1440, allowDecimals: false
+                    value: 3, minValue: 1, maxValue: 1440, allowDecimals: false
                 }, {
                     xtype: 'datetimefield',
                     name: 'startingdate',
@@ -340,12 +340,12 @@ Ext.define('MBilling.view.campaign.Form', {
                 },
                 items: [{
                     name: 'frequency',
-                    fieldLabel: t('Call limit'),
+                    fieldLabel: 'Dials per minute',
                     minValue: 1,
                     value: App.user.isClient ? App.user.campaign_user_limit : 10
                 }, {
                     name: 'max_frequency',
-                    fieldLabel: t('Maximum call limit'),
+                    fieldLabel: 'Max dials per minute',
                     hidden: !App.user.isAdmin,
                     minValue: 1,
                     value: App.user.isClient ? App.user.campaign_user_limit : 10
@@ -424,17 +424,13 @@ Ext.define('MBilling.view.campaign.Form', {
             items: [
                 {xtype: 'hiddenfield', name: 'voice_flow', allowBlank: true},
                 {xtype: 'component', html: '<h3>Audio library and call menu</h3>Reuse a campaign recording or route keypresses to a SIP account, queue or DID IVR. Linked recordings follow changes to the source campaign. A menu replaces the standard second prompt, polls and forwarding.'},
-                {xtype: 'button', margin: '12 0', text: 'Build menu / choose recording', handler: function () { me.voiceOptions(false); }},
+                {xtype: 'button', margin: '12 0', text: 'Advanced IVR / reuse recording (optional)', handler: function () { me.voiceOptions(false); }},
                 {xtype: 'component', itemId: 'routePreview'}
             ]
         }, {
             title: 'Review', itemId: 'voiceReview', bodyPadding: 16, scrollable: true,
             items: [{xtype: 'component', itemId: 'summary'}]
         });
-        if (App.user.isAdmin) {
-            steps[steps.length - 3].items.push({xtype: 'button', text: 'Campaign speech settings (root)',
-                handler: function () { me.voiceOptions(true); }});
-        }
         // Keep the original field instances and native save/upload path.
         var general = steps[0], forward = steps[1], schedule = steps[2], limits = steps[3],
             messages = steps[4], speech = steps[5], menu = steps[6], review = steps[7],

@@ -342,7 +342,7 @@ CREATE TABLE `pkg_campaign` (
   `voice_sip_id` INT NULL,
   `voice_mode` VARCHAR(12) NOT NULL DEFAULT 'scheduled',
   `voice_retries` INT NOT NULL DEFAULT 0,
-  `voice_interval` INT NOT NULL DEFAULT 15,
+  `voice_interval` INT NOT NULL DEFAULT 3,
   `id` int NOT NULL AUTO_INCREMENT,
   `id_user` int NOT NULL,
   `id_plan` int DEFAULT NULL,

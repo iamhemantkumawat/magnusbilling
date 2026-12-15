@@ -927,7 +927,9 @@ class UpdateMysqlCommand extends CConsoleCommand
             $this->executeDB("ALTER TABLE pkg_campaign ADD voice_retries INT NOT NULL DEFAULT 0");
         }
         if (!$this->columnExists('pkg_campaign', 'voice_interval')) {
-            $this->executeDB("ALTER TABLE pkg_campaign ADD voice_interval INT NOT NULL DEFAULT 15");
+            $this->executeDB("ALTER TABLE pkg_campaign ADD voice_interval INT NOT NULL DEFAULT 3");
+        } elseif ((int)Yii::app()->db->createCommand("SELECT COLUMN_DEFAULT FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='pkg_campaign' AND COLUMN_NAME='voice_interval'")->queryScalar() === 15) {
+            $this->executeDB("ALTER TABLE pkg_campaign ALTER COLUMN voice_interval SET DEFAULT 3");
         }
         if (!$this->columnExists('pkg_campaign_run', 'remaining_count')) {
             $this->executeDB("ALTER TABLE pkg_campaign_run ADD remaining_count INT NOT NULL DEFAULT 0");
