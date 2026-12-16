@@ -104,6 +104,8 @@ if ! php /var/www/html/mbilling/cron.php UpdateMysql; then
     exit 1
 fi
 
+bash /var/www/html/mbilling/protected/commands/cyberx-runtime.sh configure || exit 1
+
 # Install or update Magnus Sentinel after the database migration.
 update_sentinel() {
     local lifecycle="/var/www/html/mbilling/protected/commands/magnusSentinelCommand.sh"

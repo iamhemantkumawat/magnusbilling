@@ -39,6 +39,9 @@ mkdir -p "$STAGE_DIR"
 
 rsync -a \
     --exclude='/.git/' \
+    --exclude='/tests/' \
+    --exclude='/tools/tests/' \
+    --exclude='/protected/tests/' \
     --exclude='/.github/' \
     --exclude='/archive/' \
     --exclude='/build/' \
@@ -59,7 +62,7 @@ for entry_point in index.html index.php; do
     fi
 done
 
-for required_file in index.html index.php blue-triton/app.js blue-crisp/app.js blue-neptune/app.js crisp-touch/app.js; do
+for required_file in protected/commands/{cyberx-runtime,cyberx-update,update2}.sh protected/components/{CampaignQueue,CampaignLive,PortalScope,WebphoneReadiness}.php protected/controllers/{Webphone,Campaign}Controller.php resources/webphone/{vendor,phone}.js resources/asterisk/{CampaignSpeech,MassiveCall}.php script/{asterisk-20.9.2.tar.gz,database.sql} index.html index.php blue-triton/app.js blue-crisp/app.js blue-neptune/app.js crisp-touch/app.js; do
     [[ -s "$STAGE_DIR/$required_file" ]] || {
         echo "ERROR: staged release is missing $required_file" >&2
         exit 1
@@ -68,7 +71,7 @@ done
 
 if [[ -f "$ROOT_DIR/app/model/CallSummaryDayPrefix.js" ]]; then
     for profile in blue-triton blue-crisp blue-neptune crisp-touch; do
-        for marker in magnussentinelmodule callsummarydayprefixmodule callsummarymonthprefixmodule callsummaryperprefixmodule 'Endpoint Details' 'Simultaneous & CPS'; do
+        for marker in campaignhistorymodule campaigndashboardmodule 'webphone#manual' 'mbweb-' magnussentinelmodule callsummarydayprefixmodule callsummarymonthprefixmodule callsummaryperprefixmodule 'Endpoint Details' 'Simultaneous & CPS'; do
             grep -Fq "$marker" "$STAGE_DIR/$profile/app.js" || {
                 echo "Missing $marker in $profile" >&2
                 exit 1

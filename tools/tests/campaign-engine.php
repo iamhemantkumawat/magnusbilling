@@ -59,7 +59,7 @@ $db->exec("INSERT INTO pkg_phonenumber(id_phonebook,number,status,voice_consent,
  (1,'12025550103',1,1,NOW()),(2,'12025550103',1,2,NOW()),(3,'12025550104',1,1,NOW())");
 $db->exec("UPDATE pkg_campaign SET voice_sip_id=7,callerid='+12025550117',id_plan=99");
 $c=$q->sql('SELECT * FROM pkg_campaign WHERE id=1')->fetch(PDO::FETCH_OBJ);
-$c->idUser=(object)['active'=>1,'id_user'=>0,'id_plan'=>1,'calllimit'=>1,'cpslimit'=>1,'username'=>'fake'];
+$c->idUser=(object)['active'=>1,'campaign_concurrency'=>10,'id_user'=>0,'id_plan'=>1,'calllimit'=>1,'cpslimit'=>1,'username'=>'fake'];
 $q->locked(function () use ($q,$c) {
     check(!$q->start($c,true),'manual waits for Start');
     check($q->origin(1,7,'')->callerid==='12025550100','blank uses SIP Caller ID');

@@ -3,6 +3,7 @@ name: CyberX release
 on:
   pull_request:
   push:
+    branches: [codex/campaign-v2]
     tags:
       - 'cyberx-v*'
   workflow_dispatch:
@@ -53,6 +54,10 @@ jobs:
             version="pr-${{ github.event.pull_request.number }}-$short_sha"
             tag="unreleased"
             prerelease=true
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ]]; then
+            version="$(date -u +%Y.%m.%d).${GITHUB_RUN_NUMBER}-$short_sha"
+            tag="cyberx-v$version"
+            prerelease=false
           elif [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
             tag="$GITHUB_REF_NAME"
             version="${tag#cyberx-v}"
@@ -107,7 +112,12 @@ jobs:
           node --check resources/locale/en.js
           php -l protected/commands/UpdateMysqlCommand.php
           bash -n protected/commands/cyberx-update.sh
-          bash -n protected/commands/update2.sh
+          for script in script/install.sh protected/commands/{update,update2,updateCommand,cyberx-runtime}.sh; do bash -n "$script"; done
+          php tests/campaign-api-permissions.php
+          php tests/portal-scope.php
+          php resources/webphone/readiness.test.php
+          node tests/campaign-interface.cjs
+          node --test resources/webphone/*.test.cjs
           bash -n tools/release/build-cyberx-release.sh
           bash -n tools/release/test-cyberx-updater.sh
           tools/release/test-cyberx-updater.sh
@@ -185,6 +195,10 @@ jobs:
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == branch ]]; then
+            current=$(gh api "repos/$GH_REPO/commits/codex/campaign-v2" --jq .sha)
+            [[ "$current" == "$GITHUB_SHA" ]] || { echo 'Superseded by a newer campaign build'; exit 0; }
+          fi
           assets=(
             dist/MagnusBilling8-CyberX-current.tar.gz
             dist/MagnusBilling8-CyberX-current.tar.gz.sha256

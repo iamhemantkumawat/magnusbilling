@@ -129,7 +129,7 @@ fi
 
 manifest_sha=$(sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
     "$work_dir/$MANIFEST_NAME" | head -1)
-if [[ -n "$manifest_sha" && "$manifest_sha" != "$actual_sha" ]]; then
+if [[ "$manifest_sha" != "$actual_sha" ]]; then
     echo "ERROR: release manifest checksum does not match the package." >&2
     exit 1
 fi
@@ -163,6 +163,12 @@ release_commit=$(sed -n 's/.*"commit"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p
 
 echo "Verified CyberX MagnusBilling release $release_version ($release_commit)."
 
+for field in commit version; do
+    manifest_value=$(sed -n 's/.*"'"$field"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$work_dir/$MANIFEST_NAME" | head -1)
+    expected="release_$field"
+    [[ "$manifest_value" == "${!expected}" ]] || { echo "Release $field mismatch" >&2; exit 1; }
+done
+
 if [[ "$MODE" == "check" ]]; then
     echo "Check completed; no files were changed."
     exit 0
@@ -172,6 +178,9 @@ fi
     echo "ERROR: installation must run as root." >&2
     exit 1
 }
+runtime="$work_dir/package/protected/commands/cyberx-runtime.sh"
+test -s "$runtime" || { echo 'Missing custom runtime in package' >&2; exit 1; }
+bash "$runtime" dependencies
 command -v rsync >/dev/null || { echo "ERROR: rsync is required." >&2; exit 1; }
 command -v php >/dev/null || { echo "ERROR: php is required." >&2; exit 1; }
 [[ -d "$MBILLING_DIR/protected/commands" ]] || {
@@ -200,7 +209,7 @@ if [[ "${CYBERX_UPDATE_BACKUP:-0}" == "1" ]]; then
 fi
 
 echo "Installing release into $MBILLING_DIR..."
-rsync -a "$work_dir/package/" "$MBILLING_DIR/"
+rsync -a --exclude=/script/ --exclude=/protected/runtime/ --exclude=/assets/ --exclude=/resources/reports/ "$work_dir/package/" "$MBILLING_DIR/"
 chmod 0755 \
     "$MBILLING_DIR/protected/commands/cyberx-update.sh" \
     "$MBILLING_DIR/protected/commands/update2.sh" \

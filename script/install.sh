@@ -330,11 +330,11 @@ configure_pjsip_dns
 mkdir -p /var/www/html/mbilling
 cd /var/www/html/mbilling
 # Install the tested CyberX build. Never fall back to the upstream application.
-apt_install python3-gtts sox libsox-fmt-mp3 espeak-ng || exit 1
+apt_install rsync libsrtp2-dev libssl-dev python3-gtts sox libsox-fmt-mp3 espeak-ng || exit 1
 /usr/bin/python3 -I -c 'import gtts' || exit 1
 (
     set -eu
-    base="${CYBERX_RELEASE_BASE_URL:-https://github.com/iamhemantkumawat/magnusbilling/releases/download/cyberx-v2026.12.15-hybrid3}"
+    base="${CYBERX_RELEASE_BASE_URL:-https://github.com/iamhemantkumawat/magnusbilling/releases/latest/download}"
     archive="${CYBERX_PACKAGE_NAME:-MagnusBilling8-CyberX-current.tar.gz}"
     stage=$(mktemp -d)
     trap 'rm -rf "$stage"' EXIT
@@ -345,7 +345,10 @@ apt_install python3-gtts sox libsox-fmt-mp3 espeak-ng || exit 1
     [[ "$digest" =~ ^[a-fA-F0-9]{64}$ ]]
     echo "$digest  package.tgz" | sha256sum -c -
     tar xzf package.tgz --no-same-owner -C /var/www/html/mbilling
+    bash /var/www/html/mbilling/protected/commands/cyberx-runtime.sh dependencies
     test -s /var/www/html/mbilling/script/database.sql
+    test -s /var/www/html/mbilling/protected/commands/cyberx-runtime.sh
+    test -s /var/www/html/mbilling/resources/webphone/vendor.js
     grep -q 'gTTS' /var/www/html/mbilling/resources/asterisk/CampaignSpeech.php
 )
 if [ $? -ne 0 ]; then echo 'Custom package installation failed.'; exit 1; fi
@@ -1080,6 +1083,15 @@ systemctl restart fail2ban.service
 iptables -L -v
 
 php /var/www/html/mbilling/cron.php updatemysql || exit 1
+# Seed only the standard fresh-install groups. Upgrades preserve operator ACLs.
+mariadb --protocol=socket mbilling <<'SQL' || exit 1
+INSERT IGNORE INTO pkg_group_module (id_group,id_module,action,show_menu,createShortCut,createQuickStart)
+SELECT g.id,m.id,CASE WHEN m.module IN ('campaignreport','campaignpollinfo') THEN 'r'
+ WHEN m.module='campaigndashboard' THEN 'ru' ELSE 'crud' END,1,0,0
+FROM pkg_group_user g CROSS JOIN pkg_module m
+WHERE g.id IN (1,3) AND (m.id=13 OR m.module IN
+('campaign','phonebook','phonenumber','campaignpoll','campaignpollinfo','campaignsend','campaigndashboard','campaignreport'));
+SQL
 mariadb --protocol=socket mbilling -e "INSERT IGNORE INTO pkg_voice_tts (id,engine,voice,model) VALUES (1,'gtts','en-US','')" || exit 1
 
 
@@ -1214,7 +1226,9 @@ WantedBy=multi-user.target
 systemctl disable asterisk 2>/dev/null
 systemctl daemon-reload
 systemctl enable asterisk
-systemctl restart asterisk
+bash /var/www/html/mbilling/protected/commands/cyberx-runtime.sh configure || exit 1
+systemctl restart asterisk || exit 1
+install -D -m 0644 /var/www/html/mbilling/CYBERX_RELEASE /var/lib/magnusbilling/cyberx-release.json || exit 1
 
 
 
