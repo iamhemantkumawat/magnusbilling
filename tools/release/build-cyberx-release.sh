@@ -71,7 +71,11 @@ done
 
 if [[ -f "$ROOT_DIR/app/model/CallSummaryDayPrefix.js" ]]; then
     for profile in blue-triton blue-crisp blue-neptune crisp-touch; do
-        for marker in campaignhistorymodule campaigndashboardmodule 'webphone#manual' 'mbweb-' magnussentinelmodule callsummarydayprefixmodule callsummarymonthprefixmodule callsummaryperprefixmodule 'Endpoint Details' 'Simultaneous & CPS'; do
+        if grep -Fq 'webphone#manual' "$STAGE_DIR/$profile/app.js"; then
+            echo "Unexpected sidebar Webphone shortcut in $profile" >&2
+            exit 1
+        fi
+        for marker in campaignhistorymodule campaigndashboardmodule 'onWebphone' 'mbweb-' magnussentinelmodule callsummarydayprefixmodule callsummarymonthprefixmodule callsummaryperprefixmodule 'Endpoint Details' 'Simultaneous & CPS'; do
             grep -Fq "$marker" "$STAGE_DIR/$profile/app.js" || {
                 echo "Missing $marker in $profile" >&2
                 exit 1
