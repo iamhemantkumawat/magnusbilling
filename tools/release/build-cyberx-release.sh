@@ -62,7 +62,7 @@ for entry_point in index.html index.php; do
     fi
 done
 
-for required_file in protected/commands/{cyberx-runtime,cyberx-update,update2}.sh protected/components/{CampaignQueue,CampaignLive,PortalScope,WebphoneReadiness}.php protected/controllers/{Webphone,Campaign}Controller.php resources/webphone/{vendor,phone}.js resources/asterisk/{CampaignSpeech,MassiveCall}.php script/{asterisk-20.9.2.tar.gz,database.sql} index.html index.php blue-triton/app.js blue-crisp/app.js blue-neptune/app.js crisp-touch/app.js; do
+for required_file in protected/commands/{cyberx-runtime,cyberx-update,update2,prepare-sip-files}.sh protected/components/{CampaignQueue,CampaignLive,PortalScope,WebphoneReadiness,SipConfigPublisher}.php protected/controllers/{Webphone,Campaign}Controller.php resources/webphone/{vendor,phone}.js resources/asterisk/{CampaignSpeech,MassiveCall}.php script/{asterisk-20.9.2.tar.gz,database.sql} index.html index.php blue-triton/app.js blue-crisp/app.js blue-neptune/app.js crisp-touch/app.js; do
     [[ -s "$STAGE_DIR/$required_file" ]] || {
         echo "ERROR: staged release is missing $required_file" >&2
         exit 1

@@ -112,6 +112,11 @@ jobs:
           JS
           node --check resources/locale/en.js
           php -l protected/commands/UpdateMysqlCommand.php
+          php -l protected/components/AsteriskAccess.php
+          php -l protected/components/SipConfigPublisher.php
+          php -l resources/asterisk/DidAgi.php
+          bash -n protected/commands/prepare-sip-files.sh
+          php tests/sip-publisher.php
           bash -n protected/commands/cyberx-update.sh
           for script in script/install.sh protected/commands/{update,update2,updateCommand,cyberx-runtime}.sh; do bash -n "$script"; done
           php tests/campaign-api-permissions.php
