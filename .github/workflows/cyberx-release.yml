@@ -40,7 +40,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
         with:
+          # Retain ancestry for the upstream check without downloading old release binaries.
           fetch-depth: 0
+          filter: blob:none
 
       - name: Prepare release identity
         id: identity
@@ -83,9 +85,8 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
-          git remote add official https://github.com/magnussolution/magnusbilling.git
-          git fetch --no-tags official source:refs/remotes/official/source
-          if ! git merge-base --is-ancestor official/source HEAD; then
+          official=$(git ls-remote --exit-code https://github.com/magnussolution/magnusbilling.git refs/heads/source | cut -f1)
+          if ! git merge-base --is-ancestor "$official" HEAD; then
             echo "Merge official/source and retest before releasing." >&2
             exit 1
           fi
