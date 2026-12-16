@@ -110,6 +110,32 @@ class CampaignDashBoardController extends Controller
             $modelPhoneNumber                      = PhoneNumber::model()->count($criteria);
             $attributes[$i]['callsRemaningToDial'] = $modelPhoneNumber;
 
+            $run = CampaignRun::model()->find([
+                'condition' => 'id_campaign = :campaign',
+                'params'    => [':campaign' => (int) $attributes[$i]['id']],
+                'order'     => 'id DESC',
+            ]);
+            $attributes[$i]['runId'] = isset($run->id) ? (int) $run->id : 0;
+            $attributes[$i]['runStatus'] = isset($run->status) ? $run->status : 'idle';
+            $attributes[$i]['runQueued'] = 0;
+            $attributes[$i]['runAnswered'] = 0;
+            $attributes[$i]['runFailed'] = 0;
+            if (isset($run->id)) {
+                $runId = (int) $run->id;
+                $attributes[$i]['runQueued'] = (int) CampaignReport::model()->count(
+                    'id_campaign_run = :run',
+                    [':run' => $runId]
+                );
+                $attributes[$i]['runAnswered'] = (int) Call::model()->count(
+                    'id_campaign_run = :run',
+                    [':run' => $runId]
+                );
+                $attributes[$i]['runFailed'] = (int) CallFailed::model()->count(
+                    'id_campaign_run = :run',
+                    [':run' => $runId]
+                );
+            }
+
         }
 
         return $attributes;

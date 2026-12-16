@@ -26,6 +26,7 @@ Welcome to MagnusBilling 8 wiki.
    get_started/interface.rst
    get_started/backup.rst
    get_started/update.rst
+   get_started/cyberx_release.rst
    get_started/first_call.rst
    get_started/reset_root_password.rst
 

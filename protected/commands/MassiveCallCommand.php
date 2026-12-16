@@ -35,12 +35,16 @@ class MassiveCallCommand extends ConsoleCommand
         $config         = LoadConfig::getConfig();
         $UNIX_TIMESTAMP = "UNIX_TIMESTAMP(";
         $idCampaign     = isset($args[0]) ? (int) $args[0] : 0;
+        $idRun          = isset($args[1]) ? (int) $args[1] : 0;
+        $manual         = isset($args[2]) && $args[2] === 'manual';
 
         $tab_day  = [1 => 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
         $num_day  = date('N');
         $name_day = $tab_day[$num_day];
 
-        $filter = 'status = :key AND type = :key  AND ' . $name_day . ' = :key AND startingdate <= :key1 AND expirationdate > :key1
+        $filter = $manual
+            ? 'status = :key AND type = :key  AND frequency > 0'
+            : 'status = :key AND type = :key  AND ' . $name_day . ' = :key AND startingdate <= :key1 AND expirationdate > :key1
                         AND  daily_start_time <= :key2 AND daily_stop_time > :key2 AND frequency > 0';
 
         $params = [
@@ -76,35 +80,35 @@ class MassiveCallCommand extends ConsoleCommand
                 if ((int) $campaign->frequency <= 0) {
                     $reasons[] = Yii::t('zii', 'Set the campaign Frequency to a value greater than zero.');
                 }
-                if ((int) $campaign->{$name_day} !== 1) {
+                if (! $manual && (int) $campaign->{$name_day} !== 1) {
                     $reasons[] = Yii::t(
                         'zii',
                         'Enable {day} in the campaign schedule.',
                         ['{day}' => Yii::t('zii', ucfirst($name_day))]
                     );
                 }
-                if ($campaign->startingdate > date('Y-m-d H:i:s')) {
+                if (! $manual && $campaign->startingdate > date('Y-m-d H:i:s')) {
                     $reasons[] = Yii::t(
                         'zii',
                         'The campaign starts on {date}. Wait until this date or change the Start date.',
                         ['{date}' => $campaign->startingdate]
                     );
                 }
-                if ($campaign->expirationdate <= date('Y-m-d H:i:s')) {
+                if (! $manual && $campaign->expirationdate <= date('Y-m-d H:i:s')) {
                     $reasons[] = Yii::t(
                         'zii',
                         'The campaign expired on {date}. Change the Expiration date.',
                         ['{date}' => $campaign->expirationdate]
                     );
                 }
-                if ($campaign->daily_start_time > date('H:i:s')) {
+                if (! $manual && $campaign->daily_start_time > date('H:i:s')) {
                     $reasons[] = Yii::t(
                         'zii',
                         'Calling starts at {time}. Wait until this time or change the Daily start time.',
                         ['{time}' => $campaign->daily_start_time]
                     );
                 }
-                if ($campaign->daily_stop_time <= date('H:i:s')) {
+                if (! $manual && $campaign->daily_stop_time <= date('H:i:s')) {
                     $reasons[] = Yii::t(
                         'zii',
                         'Calling ended at {time}. Change the Daily stop time to a later time.',
@@ -131,6 +135,16 @@ class MassiveCallCommand extends ConsoleCommand
             $id_user  = $campaign->idUser->id;
             $username = $campaign->idUser->username;
             $id_agent = $campaign->idUser->id_user;
+
+            $run = $idRun > 0 ? CampaignRun::model()->findByPk($idRun) : CampaignRun::createForCampaign($campaign);
+            if (! isset($run->id) || (int) $run->id_campaign !== (int) $campaign->id || ! $run->isDispatchable()) {
+                continue;
+            }
+            if ($run->status === 'queued') {
+                $run->status = 'running';
+                $run->started_at = $run->started_at ?: date('Y-m-d H:i:s');
+                $run->save(false);
+            }
 
             if ($id_agent > 1) {
                 $id_plan_agent = $id_plan;
@@ -171,6 +185,8 @@ class MassiveCallCommand extends ConsoleCommand
             $criteria->addCondition('status = :key AND creationdate < :key1');
             $criteria->params[':key']  = 1;
             $criteria->params[':key1'] = date('Y-m-d H:i:s');
+            $run->total_numbers = (int) PhoneNumber::model()->count($criteria);
+            $run->save(false);
             $criteria->limit           = $campaign->frequency;
             $modelPhoneNumber          = PhoneNumber::model()->findAll($criteria);
 
@@ -179,6 +195,9 @@ class MassiveCallCommand extends ConsoleCommand
             }
 
             if (! isset($modelPhoneNumber[0])) {
+                $run->status = 'completed';
+                $run->completed_at = date('Y-m-d H:i:s');
+                $run->save(false);
                 if ($this->debug >= 1) {
                     echo "NO PHONE FOR CALL" . "\n\n\n";
                 }
@@ -203,18 +222,13 @@ class MassiveCallCommand extends ConsoleCommand
                 $ids[] = $phone->id;
             }
 
-            $criteria = new CDbCriteria();
-            $criteria->addInCondition('id', $ids);
-            PhoneNumber::model()->updateAll(
-                [
-                    'status' => '2',
-                    'try'    => new CDbExpression('try + 1'),
-                ],
-                $criteria
-            );
-
             foreach ($modelPhoneNumber as $phone) {
                 $i++;
+
+                $run = CampaignRun::model()->findByPk((int) $run->id);
+                if (! isset($run->id) || ! $run->isDispatchable()) {
+                    break;
+                }
 
                 $name_number = $phone->name;
                 $destination = $phone->number;
@@ -313,6 +327,11 @@ class MassiveCallCommand extends ConsoleCommand
 
                 $dialstr = "$providertech/$destination@$trunkcode";
 
+                $attempt = (int) $phone->try + 1;
+                $phone->status = 2;
+                $phone->try = $attempt;
+                $phone->save(false);
+
                 $call = AsteriskAccess::buildCallFile([
                     'Channel'   => $dialstr,
                     'Callerid'  => $campaign->callerid,
@@ -327,6 +346,7 @@ class MassiveCallCommand extends ConsoleCommand
                     'PHONENUMBER_ID'   => $phone->id,
                     'PHONENUMBER_CITY' => (string) $phone->city,
                     'CAMPAIGN_ID'      => $campaign->id,
+                    'CAMPAIGN_RUN_ID'  => (int) $run->id,
                     'RATE_ID'          => $searchTariff[0]['id_rate'],
                     'TRUNK_ID'         => $idTrunk,
                     'AGENT_ID'         => $id_agent,
@@ -353,8 +373,11 @@ class MassiveCallCommand extends ConsoleCommand
                 $ids[] = $phone->id;
             }
             if (strlen($reportValues)) {
-                CampaignReport::insertReport(substr($reportValues, 0, -1));
+                CampaignReport::insertReport(substr($reportValues, 0, -1), (int) $run->id);
             }
+            $run->queued_count = (int) $run->queued_count + $callsQueued;
+            $run->active_count = (int) $run->active_count + $callsQueued;
+            $run->save(false);
             echo Yii::t(
                 'zii',
                 'Campaign "{campaign}" was processed. Calls queued: {count}.',

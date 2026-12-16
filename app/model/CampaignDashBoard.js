@@ -50,6 +50,21 @@ Ext.define('MBilling.model.CampaignDashBoard', {
     }, {
         name: 'callsRemaningToDial',
         type: 'int'
+    }, {
+        name: 'runId',
+        type: 'int'
+    }, {
+        name: 'runStatus',
+        type: 'string'
+    }, {
+        name: 'runQueued',
+        type: 'int'
+    }, {
+        name: 'runAnswered',
+        type: 'int'
+    }, {
+        name: 'runFailed',
+        type: 'int'
     }, 'idUserusername', 'id_phonebook'],
     proxy: {
         type: 'uxproxy',

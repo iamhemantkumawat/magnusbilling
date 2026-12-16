@@ -821,6 +821,55 @@ class UpdateMysqlCommand extends CConsoleCommand
             $version = '8.0.0.27';
             $this->update($version);
         }
+        // Custom schema is independent of the official migration counter.
+        $this->ensureCampaignRunSchema();
+    }
+
+    private function ensureCampaignRunSchema()
+    {
+        $this->executeDB(
+            "CREATE TABLE IF NOT EXISTS pkg_campaign_run (
+                id BIGINT NOT NULL AUTO_INCREMENT,
+                id_campaign INT NOT NULL,
+                id_user INT NOT NULL,
+                status VARCHAR(20) NOT NULL DEFAULT 'queued',
+                started_at DATETIME NULL,
+                paused_at DATETIME NULL,
+                stopped_at DATETIME NULL,
+                completed_at DATETIME NULL,
+                total_numbers INT NOT NULL DEFAULT 0,
+                queued_count INT NOT NULL DEFAULT 0,
+                active_count INT NOT NULL DEFAULT 0,
+                answered_count INT NOT NULL DEFAULT 0,
+                failed_count INT NOT NULL DEFAULT 0,
+                retry_count INT NOT NULL DEFAULT 0,
+                last_error VARCHAR(255) NOT NULL DEFAULT '',
+                PRIMARY KEY (id),
+                KEY idx_campaign_run_campaign (id_campaign),
+                KEY idx_campaign_run_user (id_user),
+                KEY idx_campaign_run_status (status)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3"
+        );
+
+        foreach (['pkg_campaign_report', 'pkg_cdr', 'pkg_cdr_failed'] as $table) {
+            if (! $this->columnExists($table, 'id_campaign_run')) {
+                $this->executeDB(
+                    "ALTER TABLE `{$table}` ADD `id_campaign_run` BIGINT NULL DEFAULT NULL"
+                );
+            }
+            if (! $this->indexExists($table, 'idx_campaign_run')) {
+                $this->executeDB(
+                    "ALTER TABLE `{$table}` ADD KEY `idx_campaign_run` (`id_campaign_run`)"
+                );
+            }
+        }
+
+        if (! $this->columnExists('pkg_cdr_failed', 'id_campaign')) {
+            $this->executeDB("ALTER TABLE `pkg_cdr_failed` ADD `id_campaign` INT NULL DEFAULT NULL AFTER `id_prefix`");
+        }
+        if (! $this->indexExists('pkg_cdr_failed', 'idx_campaign')) {
+            $this->executeDB("ALTER TABLE `pkg_cdr_failed` ADD KEY `idx_campaign` (`id_campaign`)");
+        }
     }
 
 
