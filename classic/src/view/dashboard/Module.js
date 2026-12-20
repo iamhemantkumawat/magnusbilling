@@ -59,6 +59,11 @@ Ext.define('MBilling.view.dashboard.Module', {
             width = window.isTablet ? Ext.Element.getViewportWidth() - 240 : Ext.Element.getViewportWidth() - 220;
             height = (Ext.Element.getViewportHeight() - 130) / 2;
             if (App.user.isAdmin) {
+                var showPrefixes = !App.user.adminLimitUsers && Ext.Array.some(App.user.menu || [], function(group) {
+                    return Ext.Array.some(group.rows || [], function(item) {
+                        return item.module === 'callsummarydayprefix' && String(item.action).indexOf('r') !== -1;
+                    });
+                });
                 me.items = [{
                     xtype: 'network',
                     // 60% width when viewport is big enough,
@@ -107,7 +112,7 @@ Ext.define('MBilling.view.dashboard.Module', {
                     height: height,
                     showDownload: false,
                     hiddenButtonsCharts: true,
-                    userCls: 'big-100 small-100',
+                    userCls: showPrefixes ? 'big-60 small-100' : 'big-100 small-100',
                     tools: [{
                         type: 'maximize',
                         tooltip: t('Maximize'),
@@ -115,7 +120,21 @@ Ext.define('MBilling.view.dashboard.Module', {
                             panel.up('dashboardmodule').getController().toggleCallsChart(panel, tool);
                         }
                     }]
-                }]
+                }];
+                if (showPrefixes) {
+                    me.items.push({
+                        xtype: 'panel',
+                        reference: 'destinationPrefixes',
+                        title: 'Top destinations by prefix',
+                        cls: 'dashboard-main-chart shadow',
+                        userCls: 'big-40 small-100',
+                        height: height,
+                        bodyPadding: 16,
+                        scrollable: 'y',
+                        html: 'Loading…',
+                        listeners: {afterrender: 'loadDestinations', show: 'loadDestinations'}
+                    });
+                }
             } else {
                 if (App.user.showMCDashBoard == true && showCampaignDashBoad) {
                     me.items = [{

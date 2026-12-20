@@ -14,7 +14,9 @@ Ext.define('MBilling.view.dashboard.DashboardController', {
                     me.onUpdateDashboardNetWork(record)
                 }
             });
-            setInterval(function() {
+            me.statusTimer = setInterval(function() {
+                var panel = me.lookupReference('destinationPrefixes');
+                if (panel && panel.isVisible(true)) me.loadDestinations(panel);
                 storeStatusSystem.load({
                     scope: me,
                     callback: function(record) {
@@ -24,11 +26,57 @@ Ext.define('MBilling.view.dashboard.DashboardController', {
             }, 10000);
         }
     },
+    destroy: function() {
+        clearInterval(this.statusTimer);
+        this.callParent(arguments);
+    },
+    loadDestinations: function(panel) {
+        var me = this;
+        if (!panel.rendered || panel.loadingPrefixes || Date.now() < panel.nextPrefixRefresh) return;
+        panel.loadingPrefixes = true;
+        Ext.Ajax.request({
+            url: 'index.php/callSummaryDayPrefix/topDestinations',
+            method: 'POST',
+            callback: function(options, ok, response) {
+                if (panel.destroyed || me.destroyed) return;
+                panel.loadingPrefixes = false;
+                panel.nextPrefixRefresh = Date.now() + 60000;
+                var data = ok && Ext.decode(response.responseText, true);
+                panel.update(data && data.success && Ext.isArray(data.rows)
+                    ? me.destinationBars(data.rows) : 'Destination summary unavailable.');
+            }
+        });
+    },
+    destinationBars: function(rows) {
+        var total = rows.length ? Number(rows[0].total) : 0,
+            remaining = total,
+            html = '<div style="margin-bottom:16px">Answered calls · Last 7 days</div>';
+        if (!total) return html + 'No answered calls with a prefix during this period.';
+        function bar(label, calls, color) {
+            var share = 100 * calls / total,
+                percent = share < 0.1 ? '&lt;0.1' : String(Math.round(share * 10) / 10);
+            return '<div style="margin-bottom:14px">' +
+                '<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:5px">' +
+                '<span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+                Ext.String.htmlEncode(label) + '</span><span>' + Ext.util.Format.number(calls, '0,000') +
+                ' &nbsp; <b>' + percent + '%</b></span></div>' +
+                '<div style="background:#e5e9ec;height:10px;border-radius:3px;overflow:hidden">' +
+                '<div style="height:100%;background:' + color + ';width:' + share + '%"></div></div></div>';
+        }
+        Ext.Array.each(rows, function(row) {
+            var calls = Number(row.calls);
+            remaining -= calls;
+            html += bar((row.destination || 'Unknown') + ' (' + row.prefix + ')', calls, '#176ba7');
+        });
+        if (remaining > 0) html += bar('Others', remaining, '#758492');
+        return html;
+    },
     toggleCallsChart: function(chart, tool) {
         var me = this,
             view = me.getView();
         Ext.suspendLayouts();
         if (me.maximizedCallsChart) {
+            chart.setUserCls(me.callsChartCls);
             chart.setHeight(me.callsChartHeight);
             Ext.each(me.hiddenDashboardItems, function(item) {
                 if (!item.destroyed) {
@@ -41,6 +89,8 @@ Ext.define('MBilling.view.dashboard.DashboardController', {
             tool.setTooltip(t('Maximize'));
         } else {
             me.callsChartHeight = chart.getHeight();
+            me.callsChartCls = chart.getUserCls();
+            chart.setUserCls('big-100 small-100');
             me.hiddenDashboardItems = [];
             view.items.each(function(item) {
                 if (item !== chart && !item.hidden) {

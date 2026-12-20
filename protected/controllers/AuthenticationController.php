@@ -439,6 +439,7 @@ class AuthenticationController extends Controller
             'theme'                    => $theme,
             'currency'                 => $currency,
             'language'                 => $language,
+            'adminLimitUsers'          => !empty(Yii::app()->session['adminLimitUsers']),
             'isAdmin'                  => $isAdmin,
             'isClient'                 => $isClient,
             'isAgent'                  => $isAgent,
