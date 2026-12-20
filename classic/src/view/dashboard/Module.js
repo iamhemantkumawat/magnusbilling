@@ -131,6 +131,13 @@ Ext.define('MBilling.view.dashboard.Module', {
                         height: height,
                         bodyPadding: 16,
                         scrollable: 'y',
+                        tbar: [{
+                            xtype: 'datefield', itemId: 'prefixDate', format: 'Y-m-d',
+                            editable: false, width: 145, emptyText: t('Today'),
+                            listeners: {select: 'selectPrefixDay'}
+                        }, {
+                            text: t('Today'), handler: 'selectPrefixDay'
+                        }],
                         html: 'Loading…',
                         listeners: {afterrender: 'loadDestinations', show: 'loadDestinations'}
                     });

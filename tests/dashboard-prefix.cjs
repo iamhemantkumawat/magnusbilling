@@ -35,3 +35,31 @@ for (const limit of [true,false]) {
     assert.equal(home.items.at(-1).userCls,'big-100 small-100');
 }
 console.log('Dashboard prefix checks passed');
+
+const calls = [];
+Ext.Ajax = {request: req => calls.push(req)};
+Ext.Date = {format: d => d, parse: d => d};
+Ext.isArray = Array.isArray;
+Ext.decode = JSON.parse;
+const picker = {setMaxValue(d){this.max=d;}, setValue(d){this.day=d;}};
+const panel = {rendered:true, down:()=>picker, update(html){this.html=html;}};
+ctrl.lookupReference=()=>panel;
+ctrl.loadDestinations(panel);
+assert.equal(calls[0].params.day,undefined);
+ctrl.selectPrefixDay({isXType:()=>true,getValue:()=> '2026-12-17'});
+assert.equal(calls[1].params.day,'2026-12-17');
+function reply(index,day,rows) {
+    calls[index].callback(null,true,{responseText:JSON.stringify({day,today:'2026-12-20',rows,success:true})});
+}
+reply(1,'2026-12-17',rows);
+reply(0,'2026-12-20',[]);
+assert.equal(picker.day,'2026-12-17');
+assert.match(panel.html,/Others/);
+ctrl.selectPrefixDay({isXType:()=>false});
+assert.equal(calls[2].params.day,undefined);
+reply(2,'2026-12-20',[]);
+assert.equal(picker.day,picker.max);
+assert.match(panel.html,/Answered calls · Today/);
+assert.match(panel.html,/No answered calls/);
+assert.doesNotMatch(fs.readFileSync('classic/src/Application.js','utf8'),/magnusbilling\.org\/iframe\.php/);
+console.log('Daily selection, stale response, today and news removal checks passed');

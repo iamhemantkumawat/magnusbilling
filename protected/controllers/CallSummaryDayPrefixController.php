@@ -18,21 +18,25 @@ class CallSummaryDayPrefixController extends CallSummaryPrefixController
             throw new CHttpException(403);
         }
         $this->checkActionAccess([], $this->instanceModel->getModule(), 'canRead');
+        $today = date('Y-m-d');
+        $day = $_POST['day'] ?? $today;
+        $parsed = is_string($day) && preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $day)
+            ? DateTimeImmutable::createFromFormat('!Y-m-d', $day) : false;
+        if (!$parsed || $parsed->format('Y-m-d') !== $day || $day > $today) {
+            throw new CHttpException(400, 'Choose today or a previous date.');
+        }
         // Calculate the denominator before limiting the result to four prefixes.
         $rows = Yii::app()->db->createCommand("
             SELECT p.prefix, p.destination, totals.calls, SUM(totals.calls) OVER () AS total
             FROM (
                 SELECT id_prefix, SUM(nbcall) AS calls
                 FROM pkg_cdr_summary_day_prefix
-                WHERE day BETWEEN :first AND :today
+                WHERE day = :day
                 GROUP BY id_prefix HAVING SUM(nbcall) > 0
             ) totals
             JOIN pkg_prefix p ON p.id = totals.id_prefix
             ORDER BY totals.calls DESC, totals.id_prefix ASC LIMIT 4
-        ")->queryAll(true, [
-            ':first' => date('Y-m-d', strtotime('-6 days')),
-            ':today' => date('Y-m-d'),
-        ]);
-        echo json_encode(['success' => true, 'rows' => $rows]);
+        ")->queryAll(true, [':day' => $day]);
+        echo json_encode(['success' => true, 'day' => $day, 'today' => $today, 'rows' => $rows]);
     }
 }

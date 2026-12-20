@@ -30,28 +30,44 @@ Ext.define('MBilling.view.dashboard.DashboardController', {
         clearInterval(this.statusTimer);
         this.callParent(arguments);
     },
+    selectPrefixDay: function(control) {
+        var panel = this.lookupReference('destinationPrefixes');
+        panel.prefixDay = control.isXType('datefield') ? control.getValue() : null;
+        panel.nextPrefixRefresh = 0;
+        panel.loadingPrefixes = false;
+        panel.update('Loading…');
+        this.loadDestinations(panel);
+    },
     loadDestinations: function(panel) {
         var me = this;
         if (!panel.rendered || panel.loadingPrefixes || Date.now() < panel.nextPrefixRefresh) return;
-        panel.loadingPrefixes = true;
+        var request = panel.loadingPrefixes = {};
+        var day = panel.prefixDay && Ext.Date.format(panel.prefixDay, 'Y-m-d');
         Ext.Ajax.request({
             url: 'index.php/callSummaryDayPrefix/topDestinations',
             method: 'POST',
+            params: day ? {day: day} : {},
             callback: function(options, ok, response) {
-                if (panel.destroyed || me.destroyed) return;
+                if (panel.destroyed || me.destroyed || panel.loadingPrefixes !== request) return;
                 panel.loadingPrefixes = false;
                 panel.nextPrefixRefresh = Date.now() + 60000;
                 var data = ok && Ext.decode(response.responseText, true);
-                panel.update(data && data.success && Ext.isArray(data.rows)
-                    ? me.destinationBars(data.rows) : 'Destination summary unavailable.');
+                if (!data || !data.success || !Ext.isArray(data.rows)) {
+                    panel.update('Destination summary unavailable.');
+                    return;
+                }
+                var picker = panel.down('#prefixDate');
+                picker.setMaxValue(Ext.Date.parse(data.today, 'Y-m-d'));
+                picker.setValue(Ext.Date.parse(data.day, 'Y-m-d'));
+                panel.update(me.destinationBars(data.rows, data.day === data.today));
             }
         });
     },
-    destinationBars: function(rows) {
+    destinationBars: function(rows, today) {
         var total = rows.length ? Number(rows[0].total) : 0,
             remaining = total,
-            html = '<div style="margin-bottom:16px">Answered calls · Last 7 days</div>';
-        if (!total) return html + 'No answered calls with a prefix during this period.';
+            html = '<div style="margin-bottom:16px">Answered calls' + (today ? ' · ' + t('Today') : '') + '</div>';
+        if (!total) return html + 'No answered calls with a prefix on this day.';
         function bar(label, calls, color) {
             var share = 100 * calls / total,
                 percent = share < 0.1 ? '&lt;0.1' : String(Math.round(share * 10) / 10);
