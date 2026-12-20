@@ -21,6 +21,11 @@
 
 class MassiveCall
 {
+    public static function skipPoll($poll, $previous)
+    {
+        return !empty($poll->skip_after_positive) && is_numeric($previous) && $previous > 0;
+    }
+
     // A path always grows by one digit, so no menu can loop indefinitely.
     public static function voiceMenu($agi, $campaign, $dir, $run, $phone, $first)
     {
@@ -591,6 +596,7 @@ class MassiveCall
             //execute poll if exist
             if (isset($modelCampaignPoll[0])) {
 
+                $dtmf_result = '';
                 foreach ($modelCampaignPoll as $poll) {
 
                     if (isset($execute_poll_name)) {
@@ -598,21 +604,17 @@ class MassiveCall
                         unset($execute_poll_name);
                     }
 
+                    $answerOption = '';
                     $repeat = $poll->repeat;
 
                     if ($dtmf_result == -1) {
                         break;
                     }
+                    if (self::skipPoll($poll, $dtmf_result)) {
+                        continue;
+                    }
+                    $dtmf_result = '';
                     sleep(1);
-                    $dtmf_result == '';
-
-                    if ($poll->id == 18 && $dtmf_result > 0) {
-                        continue;
-                    }
-
-                    if ($poll->id == 20 && $dtmf_result > 0) {
-                        continue;
-                    }
 
                     for ($i = 0; $i < 12; $i++) {
 
@@ -701,15 +703,15 @@ class MassiveCall
 
                                     $sql = "SELECT option" . $dtmf_result . " as resposta_option FROM pkg_campaign_poll WHERE id = $poll->id LIMIT 1";
                                     $agi->verbose($sql, 25);
-                                    $modelCampaignPoll = $agi->query($sql)->fetch(PDO::FETCH_OBJ);
+                                    $answerOption = $agi->query($sql)->fetchColumn();
 
                                     $agi->verbose('$i' . $i . " " . $repeat, 25);
-                                    if ($modelCampaignPoll->resposta_option == '' && $i >= $repeat - 1) {
+                                    if ($answerOption == '' && $i >= $repeat - 1) {
                                         $agi->verbose("Client press invalid option after try $repeat, hangup call on poll " . $poll->id);
                                         $agi->stream_file('prepaid-invalid-digits', ' #');
                                         $dtmf_result = 'error';
                                         break;
-                                    } else if ($modelCampaignPoll->resposta_option == '') {
+                                    } else if ($answerOption == '') {
                                         $agi->verbose("Client press invalid option $dtmf_result on poll " . $poll->id, 8);
                                     } else {
                                         $agi->verbose("Client press number: $dtmf_result", 8);
@@ -719,7 +721,7 @@ class MassiveCall
                             }
                         }
 
-                        if ($modelCampaignPoll->resposta_option != 'repeat') {
+                        if ($answerOption != 'repeat') {
                             break;
                         }
                     }

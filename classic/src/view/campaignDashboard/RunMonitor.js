@@ -116,7 +116,7 @@ Ext.define('MBilling.view.campaignDashboard.RunMonitor', {
             ['id','Run',65],['campaign','Campaign',155],['started_at','Started',165],['status','Status'],['total_numbers','Contacts'],
             ['queued_count','Dialed'],['active_count','In flight'],['answered_count','Answered'],
             ['failed_attempts','Failed attempts',130],['failed_count','Final failures',115],
-            ['remaining_count','Remaining'],['responses','Key responses',125],['routed','Route attempts',135],
+            ['remaining_count','Remaining'],['cancelled_count','Cancelled'],['excluded_count','Excluded'],['responses','Key responses',125],['routed','Route attempts',135],
             ['voice_spent','Total sell',125],['retry_count','Retries']
         ], '38%');
         if (admin) {

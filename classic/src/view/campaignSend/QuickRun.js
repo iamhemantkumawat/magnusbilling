@@ -11,6 +11,7 @@ Ext.define('MBilling.view.campaignSend.QuickRun', {
             ready = false;
             field('start').disable();
             field('preview').getStore().removeAll();
+            field('breakdown').hide();
             field('preview').setTitle('Select a campaign and list to preview contacts');
         }
         function update() {
@@ -26,6 +27,7 @@ Ext.define('MBilling.view.campaignSend.QuickRun', {
         function readFile(input) {
             reset();
             csv = null;
+            field('consent').setValue(false);
             var file = input.fileInputEl.dom.files[0], reader = new FileReader();
             if (!file) return;
             if (file.size > 524288 || !/\.csv$/i.test(file.name)) {
@@ -64,7 +66,15 @@ Ext.define('MBilling.view.campaignSend.QuickRun', {
                         return MBilling.view.campaignDashboard.RunMonitor.open(id, data.run.id);
                     }
                     field('preview').getStore().loadData(data.rows);
-                    field('preview').setTitle('Preview · ' + data.rows.length + ' of ' + Number(data.total) + ' contacts · Eligibility checked at start');
+                    field('preview').setTitle('Preview · ' + Number(data.total) + ' of ' + Number(data.input) +
+                        ' eligible · Showing ' + data.rows.length + ' · Rechecked at start');
+                    var counts = data.counts || {};
+                    field('breakdown').update(['duplicate','invalid','inactive','missingConsent','optedOut','restricted']
+                        .map(function (key, index) {
+                            return ['Duplicates','Invalid','Inactive or future','Missing consent','Opted out','Restricted'][index] +
+                                ' ' + (Number(counts[key]) || 0);
+                        }).join(' &middot; '));
+                    field('breakdown').setVisible(Number(data.excluded) > 0);
                     ready = data.total > 0;
                     field('start').setDisabled(!ready || (params.run_csv && !field('consent').getValue()));
                 }});
@@ -75,8 +85,9 @@ Ext.define('MBilling.view.campaignSend.QuickRun', {
                 {xtype: 'combo', itemId: 'source', fieldLabel: 'Numbers from', editable: false, queryMode: 'local',
                     store: [['book','Phonebook'],['csv','CSV file']], value: 'book', listeners: {change: update}},
                 {xtype: 'phonebookcombo', itemId: 'book', emptyText: 'Select a phonebook', listeners: {change: update}},
-                {xtype: 'component', hidden: true, itemId: 'hint', margin: '0 0 6 145', html: 'UTF-8 CSV · number,name (name optional) · Include country codes. Start saves a new phonebook. Existing opt-outs still apply.'},
+                {xtype: 'component', hidden: true, itemId: 'hint', margin: '0 0 6 145', html: 'UTF-8 CSV · number,name (name optional) · Include country codes. Start saves a phonebook or reuses the last unchanged CSV list. Existing opt-outs still apply.'},
                 {xtype: 'filefield', hidden: true, itemId: 'file', fieldLabel: 'CSV file', buttonText: 'Choose CSV', listeners: {change: readFile}},
+                {xtype: 'component', hidden: true, itemId: 'breakdown', margin: '4 0 4 145'},
                 {xtype: 'checkbox', hidden: true, itemId: 'consent', margin: '0 0 0 145', boxLabel: 'I confirm every imported contact has consented to voice calls.',
                     listeners: {change: function (box, value) { if (me.rendered && field('source').getValue() === 'csv') field('start').setDisabled(!ready || !value); }}}
             ]},

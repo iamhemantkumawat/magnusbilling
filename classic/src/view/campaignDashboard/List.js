@@ -90,7 +90,7 @@ Ext.define('MBilling.view.campaignDashboard.List', {
             renderer: function (value, meta, record) {
                 if (!record.get('runId')) return '—';
                 var total = Number(record.get('callsTotalNumbers')) || 0,
-                    done = Math.max(0, total - record.get('callsRemaningToDial')),
+                    done = Math.max(0, total - record.get('callsRemaningToDial') - (Number(record.get('runCancelled')) || 0)),
                     pct = Math.min(100, Math.max(0, Number(value) || 0));
                 return done + ' / ' + total + ' · ' + pct + '%' +
                     '<div style="height:4px;background:#e3e9ef;border-radius:2px">' +
@@ -98,6 +98,8 @@ Ext.define('MBilling.view.campaignDashboard.List', {
             }
         }, {
             header: 'Remaining', dataIndex: 'callsRemaningToDial', width: 104
+        }, {
+            header: 'Cancelled', dataIndex: 'runCancelled', width: 96
         }, {
             header: 'In flight', tooltip: 'Active attempts, including calls waiting for an answer',
             dataIndex: 'runActive', width: 82

@@ -33,18 +33,22 @@ class AsteriskAccess {
 }
 $db = new PDO('mysql:dbname=mbilling_test_voice;host=localhost','root','',[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 $q = new CampaignQueue($db);
+$db->exec("CREATE TEMPORARY TABLE pkg_voice_suppression(id_user INT,destination VARCHAR(20), PRIMARY KEY(id_user,destination))");
 foreach (explode(' ','campaign campaign_run campaign_report campaign_phonebook phonebook phonenumber campaign_restrict_phone restrict_phone call_online cdr_failed') as $table) {
     $db->exec("CREATE TEMPORARY TABLE pkg_$table LIKE mbilling.pkg_$table");
 }
 $source = file_get_contents(__DIR__.'/../../protected/commands/UpdateMysqlCommand.php');
 preg_match('/CREATE TABLE IF NOT EXISTS pkg_campaign_run_contact .*?ENGINE=InnoDB/s',$source,$m);
 $db->exec(str_replace('CREATE TABLE IF NOT EXISTS','CREATE TEMPORARY TABLE',$m[0]));
-preg_match_all('/ALTER TABLE pkg_\w+ ADD (?:voice_\w+|remaining_count|run_phonebook) [^"]+/',$source,$m);
+preg_match_all('/ALTER TABLE pkg_\w+ ADD (?:voice_\w+|remaining_count|quick_csv_book|cancelled_count|run_phonebook) [^"]+/',$source,$m);
 foreach ($m[0] as $ddl) {
     preg_match('/ALTER TABLE (pkg_\w+) ADD (\w+)/',$ddl,$column);
     if (!$db->query("SHOW COLUMNS FROM $column[1] LIKE '$column[2]'")->fetchColumn()) {
         $db->exec($ddl);
     }
+}
+if (!$db->query("SHOW INDEX FROM pkg_phonenumber WHERE Key_name='voice_opted_out'")->fetchColumn()) {
+    $db->exec("ALTER TABLE pkg_phonenumber ADD INDEX voice_opted_out(voice_consent,id_phonebook)");
 }
 $db->exec("CREATE TEMPORARY TABLE pkg_sip AS SELECT 7 id,1 id_user,1 status,'extension-7' name,'12025550100' callerid,2 calllimit");
 $db->exec("ALTER TABLE pkg_sip MODIFY callerid VARCHAR(40)");
@@ -88,7 +92,7 @@ $q->locked(function () use ($q,$c) {
     try { $tick(); throw new Exception('credit'); } catch (DomainException $e) { check(true,'credit guard'); }
     UserCreditManager::$credit=true;
     $tick();
-    $q->refresh($id);
+    check($run()->queued_count==1 && $run()->active_count==1,'atomic claim counters');
     check(str_ends_with(AsteriskAccess::$headers['Channel'],'@mbcast-TEST'),'dedicated PJSIP broadcast endpoint');
     check(AsteriskAccess::$headers['Codecs']==='!all,alaw,ulaw','broadcast prefers ALAW then ULAW');
     check(AsteriskAccess::$headers['Callerid']==='+12025550117','custom Caller ID passed to Asterisk');
@@ -119,7 +123,7 @@ $q->locked(function () use ($q,$c) {
     check($two!=$id && $q->next($two,2),'always and independent phonebook reuse');
     $q->sql("UPDATE pkg_phonenumber SET voice_consent=2 WHERE number='12025550101'");
     check(!$q->next($two,2),'late opt-out');
-    check($q->transition($two,'stopped') && !$q->start($other,true) && !$q->transition($two,'running'),'stop stays stopped');
+    check(!$q->start($other,true) && !$q->transition($two,'running'),'excluded final contact closes run');
     $q->sql("UPDATE pkg_phonenumber SET voice_consent=1 WHERE number='12025550101'");
     $q->sql("INSERT INTO pkg_campaign_restrict_phone(number) VALUES('12025550101')");
     try { $q->start($c); throw new Exception('suppression missed'); } catch (DomainException $e) { check(true,'global restriction enforced'); }
@@ -128,6 +132,7 @@ $q->locked(function () use ($q,$c) {
     $q->sql("INSERT INTO pkg_restrict_phone(id_user,number) VALUES(1,'12025550101')");
     check(!$q->next($new,1),'user-level restriction enforced');
     $q->sql("DELETE FROM pkg_restrict_phone WHERE id_user=1");
+    $new=$q->start($c);
     $q->sql("UPDATE pkg_campaign_run_contact SET state='active',dispatched=NOW()-INTERVAL 2 MINUTE,attempts=1 WHERE run_id=?", $new);
     $q->refresh($new);
     $scan=new ReflectionMethod($worker,'reconcile');
@@ -149,8 +154,46 @@ $db->exec("INSERT INTO pkg_phonenumber(id_phonebook,number,status,voice_consent,
 $quick=$q->sql('SELECT * FROM pkg_campaign WHERE id=9')->fetch(PDO::FETCH_OBJ);
 try { $q->start($quick,false,3); throw new Exception('Foreign list accepted'); }
 catch (DomainException $e) { check(true,'foreign list rejected'); }
+$preview=$q->preview($quick,8,null);
+check($preview['total']===1 && $preview['excluded']===1 && $preview['counts']['missingConsent']===1 && $preview['rows'][0]['number']==='12025550188','preview eligibility');
+check(!$q->preview($quick,3,null)['total'],'foreign preview empty');
 $rid=$q->start($quick,false,8);
 check($q->next($rid,9)->destination==='12025550188' && (int)$q->sql('SELECT COUNT(*) FROM pkg_campaign_run_contact WHERE run_id=?',$rid)->fetchColumn()===1,'quick run uses only consented numbers on selected list');
 check((int)$q->sql('SELECT id_phonebook FROM pkg_campaign_phonebook WHERE id_campaign=9')->fetchColumn()===1,'default phonebook retained');
 $q->sql('UPDATE pkg_phonenumber SET voice_consent=2 WHERE id_phonebook=8');
 check(!$q->next($rid,9),'quick run rechecks opt-out');
+
+$db->exec("INSERT INTO pkg_voice_suppression VALUES(1,'12025550188'),(2,'12025550190')");
+$db->exec("DELETE FROM pkg_phonenumber WHERE id_phonebook=8");
+$list=[['number'=>'12025550188','name'=>'blocked'],['number'=>'12025550190','name'=>'ok']];
+$preview=$q->preview($quick,null,$list,1);
+check($preview['total']===1 && $preview['excluded']===2 && $preview['counts']['optedOut']===1 && $preview['counts']['duplicate']===1 && $preview['rows']===[$list[1]],'CSV duplicates and deleted opt-out scoped by owner');
+$rid=$q->start($quick,false,null,$list);
+check($q->next($rid,9)->destination==='12025550190','CSV matches preview');
+check($q->transition($rid,'stopped') && !$q->start($quick,true) && !$q->transition($rid,'running'),'stop stays stopped');
+check($q->sql('SELECT remaining_count=0 AND cancelled_count=1 FROM pkg_campaign_run WHERE id=?',$rid)->fetchColumn(),'cancelled separate from remaining');
+
+$bookFor = fn($id) => $q->sql('SELECT quick_csv_book FROM pkg_campaign_run WHERE id=?',$id)->fetchColumn();
+$book=$bookFor($rid);
+for ($i=0;$i<2;$i++) {
+    $again=$q->start($quick,false,null,$list);
+    check($bookFor($again)===$book,'identical CSV reuses previous book');
+    $q->transition($again,'stopped');
+}
+$q->sql("UPDATE pkg_phonenumber SET name='changed' WHERE id_phonebook=?", $book);
+check($bookFor($q->start($quick,false,null,$list))!==$book,'edited book preserved');
+
+// Synthetic contacts stay in the temporary tables. Never invoke the dialer.
+$large=clone $quick;
+$large->id=10;
+$list=[];
+for ($i=0;$i<10000;$i++) $list[]=['number'=>(string)(12020000000+$i),'name'=>'example'];
+$begin=microtime(true);
+$preview=$q->preview($large,null,$list);
+check($preview['total']===10000 && count($preview['rows'])===100,'10k CSV preview bounded');
+$rid=$q->start($large,false,null,$list);
+$preview=$q->preview($large,$bookFor($rid),null);
+check($preview['total']===10000 && count($preview['rows'])===100,'10k saved book matches CSV');
+$q->transition($rid,'stopped');
+check($q->sql('SELECT cancelled_count FROM pkg_campaign_run WHERE id=?',$rid)->fetchColumn()==10000,'10k stopped without dispatch');
+printf("Synthetic CSV, snapshot, book preview and stop in %.2fs\n",microtime(true)-$begin);

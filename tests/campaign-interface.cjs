@@ -5,6 +5,7 @@ function load(file, admin = false) {
     let view;
     const Ext = {
         Object: {each: (obj, fn) => Object.entries(obj).forEach(([k,v])=>fn(k,v))}, Array: {each: (items, fn) => items.forEach(fn)},
+        decode: JSON.parse,
         define: (_, config) => { view = config; },
         create: () => ({}), String: {htmlEncode: String},
         Date: {format: date => date.toISOString()}
@@ -61,6 +62,13 @@ for (const admin of [true,false]) {
     assert.equal(cap.allowDecimals,false);
     const shown = {};
     const tabs = {down: key => ({tab:{setVisible(value){shown[key]=value;}}})};
+    wizard.down = key => ({tab: tabs.down(key).tab, setVisible: value => {shown[key]=value;}});
+    const flow = cards[2].items.find(item=>item.name==='voice_flow');
+    for (const value of ['{"p1":"end"}','']) {
+        flow.listeners.change(flow,value);
+        assert.equal(shown['#campaignForward'],!value);
+        assert.equal(shown['[name=voice_audio_key]'],!value);
+    }
     wizard.syncWizard(tabs,true,'manual');
     assert.equal(shown['#campaignSchedule'],false);
     assert.equal(shown['#campaignMessages'],false);

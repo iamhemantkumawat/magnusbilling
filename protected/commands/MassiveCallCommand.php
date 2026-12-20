@@ -37,20 +37,20 @@ class MassiveCallCommand extends ConsoleCommand
                 $lastScan = time();
                 $q->locked(function () use ($q) {
                     $this->reconcile($q);
-                });
+                }, 0, 0);
             }
-            $ids = $q->sql("SELECT id FROM pkg_campaign WHERE status=1 AND type=1 AND frequency>0
+            $ids = $q->sql("SELECT id,id_user FROM pkg_campaign WHERE status=1 AND type=1 AND frequency>0
                 AND (voice_mode<>'manual' OR EXISTS
-                (SELECT 1 FROM pkg_campaign_run WHERE id_campaign=pkg_campaign.id AND status IN ('queued','running')))")->fetchAll(PDO::FETCH_COLUMN);
-            foreach ($ids as $id) {
+                (SELECT 1 FROM pkg_campaign_run WHERE id_campaign=pkg_campaign.id AND status IN ('queued','running')))")->fetchAll(PDO::FETCH_KEY_PAIR);
+            foreach ($ids as $id=>$owner) {
                 if (($next[$id] ?? 0) > microtime(true)) {
                     $busy = true;
                     continue;
                 }
                 try {
-                    $delay = $q->locked(function () use ($q,$id,$config) {
+                    $delay = $q->locked(function () use ($q,$id,$config,$owner) {
                         $c = Campaign::model()->findByPk($id);
-                        if (!$c || !CampaignQueue::open($c,time())) {
+                        if (!$c || (int)$owner !== (int)$c->id_user || !CampaignQueue::open($c,time())) {
                             return 0;
                         }
                         $run = $q->start($c,true);
@@ -63,10 +63,8 @@ class MassiveCallCommand extends ConsoleCommand
                             $q->sql("UPDATE pkg_campaign_run SET status='paused', paused_at=NOW(),last_error=? WHERE id=?",
                                 $e instanceof DomainException ? $e->getMessage() : 'Dispatch error. Review worker log.', $run);
                             throw $e;
-                        } finally {
-                            $q->refresh($run);
                         }
-                    });
+                    }, $owner, 0);
                     if ($delay > 0) {
                         $busy = true;
                         $next[$id] = microtime(true) + $delay;
@@ -81,7 +79,7 @@ class MassiveCallCommand extends ConsoleCommand
                 // Keep the minute cron worker available without rescanning idle campaigns.
                 while (time() < $end) {
                     sleep(2);
-                    if ($q->sql("SELECT 1 FROM pkg_campaign_run WHERE status IN ('queued','running') LIMIT 1")->fetchColumn()) {
+                    if ($q->sql("SELECT 1 FROM pkg_campaign_run WHERE status IN ('queued','running') OR active_count>0 LIMIT 1")->fetchColumn()) {
                         break;
                     }
                 }
@@ -160,6 +158,7 @@ class MassiveCallCommand extends ConsoleCommand
         $rate = $rates[1][0] ?? null;
         if (!$rate) {
             $q->sql("UPDATE pkg_campaign_run_contact SET state='failed' WHERE id=?", $job->id);
+            $q->refresh($run);
             return 1;
         }
         $order = [1=>'g.id',2=>'RAND()',3=>'price IS NULL,price'][(int)$rate['trunk_group_type']] ?? 'g.id';
@@ -199,10 +198,13 @@ class MassiveCallCommand extends ConsoleCommand
             'AGENT_ID_PLAN'=>$id_plan_agent,'SIPDOMAIN'=>$config['global']['ip_servers']
         ]);
         // Persist the claim before handing anything to Asterisk. Never replay an ambiguous handoff.
-        $claim = $q->sql("UPDATE pkg_campaign_run_contact SET state='active',attempts=attempts+1,dispatched=NOW(),
-            token=?,voice_plan=?,voice_trunk=?,voice_prefix=? WHERE id=? AND state='pending'",
-            $token,$id_plan,$trunk->id,$rate['id_prefix'],$job->id);
-        if ($claim->rowCount() !== 1) {
+        $claim = $q->sql("UPDATE pkg_campaign_run_contact j JOIN pkg_campaign_run r ON r.id=j.run_id
+            SET r.active_count=r.active_count+1,r.queued_count=r.queued_count+1,
+            r.retry_count=r.retry_count+?,j.state='active',j.attempts=j.attempts+1,j.dispatched=NOW(),
+            j.token=?,j.voice_plan=?,j.voice_trunk=?,j.voice_prefix=? WHERE j.id=? AND j.state='pending'
+            AND r.status='running' AND (r.voice_budget=0 OR r.voice_spent<r.voice_budget)",
+            (int)($job->attempts>0),$token,$id_plan,$trunk->id,$rate['id_prefix'],$job->id);
+        if (!$claim->rowCount()) {
             return 0;
         }
         $q->sql("INSERT INTO pkg_campaign_report(id_campaign,id_phonenumber,id_user,id_trunk,unix_timestamp,id_campaign_run)
@@ -214,9 +216,10 @@ class MassiveCallCommand extends ConsoleCommand
 
     private function reconcile($q)
     {
-        foreach ($q->sql("SELECT DISTINCT r.id FROM pkg_campaign_run r JOIN pkg_campaign_run_contact j ON j.run_id=r.id
-            WHERE r.active_count>0 AND j.state='answered'")->fetchAll(PDO::FETCH_COLUMN) as $run) {
-            $q->refresh($run);
+        foreach ($q->sql("SELECT r.id,r.id_user FROM pkg_campaign_run r WHERE r.active_count>0
+            AND r.active_count<>(SELECT COUNT(*) FROM pkg_campaign_run_contact j WHERE j.run_id=r.id AND j.state='active')
+            ")->fetchAll(PDO::FETCH_KEY_PAIR) as $run=>$owner) {
+            $q->locked(function () use ($q,$run) { $q->refresh($run); }, $owner, 0);
         }
         // A worker may have crashed after the claim but before persisting the file name.
         // Hold the run for reconciliation. An unknown outcome is never safe to retry.
@@ -224,13 +227,13 @@ class MassiveCallCommand extends ConsoleCommand
             SET r.status='paused', r.paused_at=NOW(), r.last_error='Unknown dispatch outcome. Review Asterisk before resuming.'
             WHERE r.status IN ('running','queued') AND j.state='active' AND j.spool IS NULL
             AND j.dispatched < NOW()-INTERVAL 1 MINUTE");
-        $rows = $q->sql("SELECT j.id,j.token,j.spool,j.run_id,UNIX_TIMESTAMP(j.dispatched) started FROM pkg_campaign_run_contact j
+        $rows = $q->sql("SELECT j.user_id,j.id,j.token,j.spool,j.run_id,UNIX_TIMESTAMP(j.dispatched) started FROM pkg_campaign_run_contact j
             WHERE state='active' AND spool IS NOT NULL")->fetchAll(PDO::FETCH_OBJ);
         foreach ($rows as $row) {
             $path = '/var/spool/asterisk/outgoing_done/'.basename($row->spool);
             $data = is_readable($path) ? file_get_contents($path) : false;
             if ($data && strpos($data,'VOICE_TOKEN='.$row->token) !== false && preg_match('/^Status: (Expired|Failed)\s*$/mi',$data)) {
-                $q->failed($row->token);
+                $q->locked(function () use ($q,$row) { $q->failed($row->token); }, $row->user_id, 0);
             } elseif (time() - $row->started > 7200) {
                 $q->sql("UPDATE pkg_campaign_run SET status='paused',paused_at=NOW(),last_error='Missing call result. Review Asterisk.'
                     WHERE id=? AND status='running'", $row->run_id);

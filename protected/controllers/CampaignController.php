@@ -568,7 +568,8 @@ class CampaignController extends Controller
         $this->scopeCampaignOwner($condition, $params);
         $offset = max(0, (int)($_POST['offset'] ?? 0));
         $sql = "SELECT t.name campaign,u.username,r.id,r.started_at,r.status,r.total_numbers,r.queued_count,r.active_count,
-            r.answered_count,r.failed_count,r.remaining_count,r.retry_count,r.voice_spent,
+            r.answered_count,r.failed_count,r.remaining_count,r.cancelled_count,r.retry_count,r.voice_spent,
+            (SELECT COUNT(*) FROM pkg_campaign_run_contact j WHERE j.run_id=r.id AND j.state='excluded') excluded_count,
             (SELECT COUNT(*) FROM pkg_cdr_failed f WHERE f.id_campaign_run=r.id AND f.id_user=r.id_user
                 AND f.id_campaign=r.id_campaign AND f.sipiax=5) failed_attempts,
             (SELECT COUNT(*) FROM pkg_campaign_report p WHERE p.id_campaign_run=r.id AND p.id_user=r.id_user
@@ -669,7 +670,7 @@ class CampaignController extends Controller
         ]);
     }
 
-    private function quickContacts()
+    private function quickContacts(&$duplicates = 0)
     {
         $this->checkActionAccess([], (new PhoneBook())->getModule(), 'canCreate');
         $this->checkActionAccess([], (new PhoneNumber())->getModule(), 'canCreate');
@@ -694,6 +695,7 @@ class CampaignController extends Controller
                 throw new DomainException("Check CSV row $line. Use number,name with a country code and a name up to 40 characters.");
             }
             $number = ltrim($number, '+');
+            if (isset($rows[$number])) $duplicates++;
             $rows[$number] = compact('number','name');
             if (count($rows) > 10000) throw new DomainException('Use at most 10,000 contacts per file.');
         }
@@ -708,20 +710,17 @@ class CampaignController extends Controller
         $campaign = $this->findAuthorizedCampaignForDispatch((int)($_POST['id'] ?? 0));
         try {
             if (!$campaign || (int)$campaign->type !== 1) throw new DomainException('Select a saved voice campaign.');
+            $book = $contacts = null;
+            $duplicates = 0;
             if (isset($_POST['run_csv'])) {
-                $rows = $this->quickContacts();
-                $total = count($rows);
+                $contacts = $this->quickContacts($duplicates);
             } else {
                 $this->checkActionAccess([], (new PhoneNumber())->getModule(), 'canRead');
-                $q = new CampaignQueue(Yii::app()->db->getPdoInstance());
-                $book = (int)($_POST['run_phonebook'] ?? 0);
-                $from = " FROM pkg_phonenumber p JOIN pkg_phonebook b ON p.id_phonebook=b.id
-                    WHERE b.id=? AND b.id_user=? AND b.status=1 AND p.status=1 AND p.voice_consent=1";
-                $total = $q->sql("SELECT COUNT(*)".$from, $book, $campaign->id_user)->fetchColumn();
-                if (!$total) throw new DomainException('No active, consented contacts for this campaign owner.');
-                $rows = $q->sql("SELECT p.number,p.name".$from." ORDER BY p.id LIMIT 100", $book, $campaign->id_user)->fetchAll(PDO::FETCH_ASSOC);
+                $book = filter_var($_POST['run_phonebook'] ?? null, FILTER_VALIDATE_INT);
+                if (!$book || $book < 1) throw new DomainException('Choose a phonebook.');
             }
-            echo json_encode(['success'=>true,'total'=>(int)$total,'rows'=>array_slice($rows,0,100)]);
+            $q = new CampaignQueue(Yii::app()->db->getPdoInstance());
+            echo json_encode($q->preview($campaign,$book,$contacts,$duplicates));
         } catch (DomainException $e) {
             $this->campaignResponse(false, $e->getMessage(), 400);
         }
@@ -748,7 +747,7 @@ class CampaignController extends Controller
             }
             $id = $queue->locked(function () use ($queue, $campaign, $book, $contacts) {
                 return $queue->start($campaign, false, $book, $contacts);
-            });
+            }, $campaign->id_user);
             $this->campaignResponse(true, 'Queued for the next scheduler tick.', 200, CampaignRun::model()->findByPk($id));
         } catch (DomainException $e) {
             $this->campaignResponse(false, $e->getMessage(), 409);
@@ -770,7 +769,7 @@ class CampaignController extends Controller
         $queue = new CampaignQueue(Yii::app()->db->getPdoInstance());
         $updated = $queue->locked(function () use ($queue, $run, $status) {
             return $queue->transition($run->id, $status);
-        });
+        }, $run->id_user);
         $run->refresh();
         if (!$updated) {
             $this->campaignResponse(false, 'Run changed. Refresh the dashboard.', 409);

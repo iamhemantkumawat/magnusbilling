@@ -134,7 +134,8 @@ Ext.define('MBilling.view.campaign.Form', {
                         afterrender: function (field) { field.fireEvent('change', field, field.getValue()); }
                     }
                 }, {
-                    xtype: 'numberfield', name: 'voice_budget', fieldLabel: 'Pause at run cost (0 = off)',
+                    xtype: 'numberfield', name: 'voice_budget',
+                    afterSubTpl: '<small>Pauses new calls when posted costs reach this amount. Calls in progress can add charges.</small>', fieldLabel: 'Pause at run cost (0 = off)',
                     value: 0, allowDecimals: true, maxLength: 19, decimalPrecision: 6, decimalSeparator: '.', minValue: 0, maxValue: 999999999999,
                     allowExponential: false, allowBlank: false
                 }, {
@@ -438,7 +439,16 @@ Ext.define('MBilling.view.campaign.Form', {
         steps.push({
             title: 'Audio & IVR', scrollable: true, bodyPadding: 14,
             items: [
-                {xtype: 'hiddenfield', name: 'voice_flow', allowBlank: true},
+                {xtype: 'hiddenfield', name: 'voice_flow', allowBlank: true,
+                    listeners: {change: function (field, value) {
+                        var tab = me.down('#campaignForward'), routes = Ext.decode(value || '{}', true);
+                        var standard = !routes || !Object.keys(routes).length;
+                        if (tab && tab.tab) tab.tab.setVisible(standard);
+                        Ext.Array.each(['[name=voice_audio_key]', '[name=tts_audio2]', '#previewSecondSpeech'], function (key) {
+                            var control = me.down(key);
+                            if (control) control.setVisible(standard);
+                        });
+                    }}},
                 {xtype: 'component', html: '<h3>Audio library and call menu</h3>Reuse a campaign recording or route keypresses to a SIP account, queue or DID IVR. Linked recordings follow changes to the source campaign. A menu replaces the standard second prompt, polls and forwarding.'},
                 {xtype: 'button', margin: '12 0', text: 'Advanced IVR / reuse recording (optional)', handler: function () { me.voiceOptions(false); }},
                 {xtype: 'component', itemId: 'routePreview'}
@@ -463,7 +473,7 @@ Ext.define('MBilling.view.campaign.Form', {
         });
         ['tts_audio2','tts_audio'].forEach(function (name, index) {
             speech.items.splice(index ? 2 : 3, 0, {
-                xtype: 'button', text: index ? '▶ Play Audio 1 TTS' : '▶ Play Audio 2 TTS',
+                xtype: 'button', itemId: index ? 'previewFirstSpeech' : 'previewSecondSpeech', text: index ? '▶ Play Audio 1 TTS' : '▶ Play Audio 2 TTS',
                 handler: function () { me.previewSpeech(me.getForm().findField(name).getValue(), '', me.getForm().findField('voice_preset').getValue()); }
             });
         });
@@ -475,6 +485,7 @@ Ext.define('MBilling.view.campaign.Form', {
             html: 'Select one or more contact lists. Voice calls require recorded consent. Duplicate numbers are combined for each run.'});
         menu.items = prompts.items.concat(menu.items);
         menu.title = 'Audio & IVR';
+        forward.itemId = 'campaignForward';
         forward.items.unshift({xtype: 'component', margin: '0 0 12', html: 'Standard forwarding applies only when the IVR builder has no routes.'});
         schedule.itemId = 'campaignSchedule';
         messages.itemId = 'campaignMessages';
@@ -633,9 +644,11 @@ Ext.define('MBilling.view.campaign.Form', {
             menu = Object.keys(flow).sort().map(function (key) {
                 return '<p>' + encode(key.slice(1) || 'Greeting') + ' → ' + encode(flow[key]) + '</p>';
             }).join('') || '<p>Standard playback and forwarding</p>';
+        if (Object.keys(flow).length) menu = '<p><b>IVR active</b> · Standard forwarding, polls and automatic Audio 2 playback are skipped.</p>' + menu;
         me.down('#routePreview').update(menu);
         var summary = ['name','id_phonebook','voice_sip_id','callerid','voice_mode','startingdate','expirationdate','daily_start_time','daily_stop_time','voice_budget','voice_retries','voice_interval','voice_concurrency','frequency','audio','audio_2','voice_audio_key','tts_audio','tts_audio2','digit_authorize','type_0','id_sip_0','id_queue_0','id_ivr_0'].map(function (name) {
             var field = form.findField(name);
+            if (Object.keys(flow).length && /^(audio_2|voice_audio_key|tts_audio2|digit_authorize|type_0|id_sip_0|id_queue_0|id_ivr_0)$/.test(name)) return '';
             if (!field || field.hidden || field.disabled) return '';
             var value = (field.getRawValue && field.getRawValue()) || field.getValue();
             if (name === 'id_phonebook' && field.getValueRecords) {

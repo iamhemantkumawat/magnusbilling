@@ -30,6 +30,8 @@ Ext.define('MBilling.model.CampaignPoll', {
         name: 'digit_authorize',
         type: 'int'
     }, {
+        name: 'skip_after_positive', type: 'int'
+    }, {
         name: 'request_authorize',
         type: 'int'
     }, {

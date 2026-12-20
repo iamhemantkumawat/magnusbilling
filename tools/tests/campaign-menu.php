@@ -1,5 +1,11 @@
 <?php
 require_once __DIR__.'/../../resources/asterisk/MassiveCall.php';
+foreach (['', 0, '0', 'error', -1, 1, '9'] as $previous) {
+    $enabled = (object)['skip_after_positive'=>1];
+    if (MassiveCall::skipPoll($enabled,$previous) !== in_array($previous,[1,'9'],true)
+        || MassiveCall::skipPoll((object)['id'=>18],$previous)) throw new Exception('Poll rule');
+}
+echo "7 poll rule cases passed\n";
 class MenuAgi {
     public $found = true, $digits, $writes = [], $played = [];
     public function query($query) {

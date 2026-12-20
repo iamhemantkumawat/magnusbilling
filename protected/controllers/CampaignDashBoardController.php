@@ -68,9 +68,10 @@ class CampaignDashBoardController extends Controller
                 $attributes[$i]['runAnswered'] = (int)$run->answered_count;
                 $attributes[$i]['runFailed'] = (int)$run->failed_count;
                 $attributes[$i]['callsRemaningToDial'] = (int)$run->remaining_count;
+                $attributes[$i]['runCancelled'] = (int)$run->cancelled_count;
                 $attributes[$i]['runActive'] = (int)$run->active_count;
                 $attributes[$i]['runRetries'] = (int)$run->retry_count;
-                $done = max(0, $run->total_numbers - $run->remaining_count);
+                $done = max(0, $run->total_numbers - $run->remaining_count - $run->cancelled_count);
                 $started = strtotime($run->started_at ?: '');
                 $elapsed = time() - $started;
                 // Average throughput includes pauses and gaps in scheduled calling windows.

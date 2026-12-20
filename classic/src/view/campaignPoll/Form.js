@@ -45,6 +45,11 @@ Ext.define('MBilling.view.campaignPoll.Form', {
                     value: 0
                 }, {
                     xtype: 'noyescombo',
+                    name: 'skip_after_positive',
+                    value: '0',
+                    fieldLabel: 'Skip after a positive digit'
+                }, {
+                    xtype: 'noyescombo',
                     name: 'request_authorize',
                     fieldLabel: t('Request authorization')
                 }, {

@@ -967,6 +967,53 @@ class UpdateMysqlCommand extends CConsoleCommand
         if (!$this->columnExists('pkg_phonenumber', 'voice_consent')) {
             $this->executeDB("ALTER TABLE pkg_phonenumber ADD voice_consent TINYINT NOT NULL DEFAULT 0");
         }
+        if (!$this->columnExists('pkg_campaign_run', 'quick_csv_book')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run ADD quick_csv_book INT NULL");
+        }
+        // Protect linked prompts even when a bulk delete bypasses the model.
+        $this->executeDB("CREATE TRIGGER IF NOT EXISTS mb_voice_guard_prompt BEFORE DELETE ON pkg_campaign
+            FOR EACH ROW BEGIN
+                IF EXISTS (SELECT 1 FROM pkg_campaign other WHERE other.id_user=OLD.id_user AND other.id<>OLD.id
+                    AND other.voice_flow LIKE CONCAT('%play:',OLD.id,':%')) THEN
+                    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Recording used by another IVR. Change its menu first.';
+                END IF;
+            END");
+        // A contact or entire phonebook may be deleted by a cascading FK. Capture
+        // explicit opt-outs when written, before any such deletion can take place.
+        $this->executeDB("CREATE TABLE IF NOT EXISTS pkg_voice_suppression (
+            id_user INT NOT NULL, destination VARCHAR(20) NOT NULL,
+            recorded_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(id_user,destination)
+        ) ENGINE=InnoDB");
+        foreach (['INSERT','UPDATE'] as $event) {
+            $this->executeDB("CREATE TRIGGER IF NOT EXISTS mb_voice_suppress_$event
+                AFTER $event ON pkg_phonenumber FOR EACH ROW
+                INSERT IGNORE INTO pkg_voice_suppression(id_user,destination)
+                SELECT id_user,TRIM(LEADING '+' FROM NEW.number) FROM pkg_phonebook
+                WHERE NEW.voice_consent=2 AND id=NEW.id_phonebook AND NEW.number REGEXP '^[+]?[1-9][0-9]{6,14}$'");
+        }
+        $this->executeDB("INSERT IGNORE INTO pkg_voice_suppression(id_user,destination)
+            SELECT b.id_user,TRIM(LEADING '+' FROM p.number) FROM pkg_phonenumber p
+            JOIN pkg_phonebook b ON b.id=p.id_phonebook
+            WHERE p.voice_consent=2 AND p.number REGEXP '^[+]?[1-9][0-9]{6,14}$'");
+        if (!$this->columnExists('pkg_campaign_run', 'cancelled_count')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run ADD cancelled_count INT NOT NULL DEFAULT 0");
+        }
+        $this->executeDB("UPDATE pkg_campaign_run r JOIN
+            (SELECT run_id,SUM(state='cancelled') cancelled,SUM(state='active') live FROM pkg_campaign_run_contact
+             WHERE state IN ('cancelled','active') GROUP BY run_id) j ON j.run_id=r.id
+             SET r.cancelled_count=j.cancelled,r.remaining_count=j.live WHERE r.status='stopped'");
+        if (!$this->columnExists('pkg_campaign_poll','skip_after_positive')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_poll ADD skip_after_positive TINYINT NOT NULL DEFAULT 0");
+            // Preserve the old exceptions only for polls that already exist.
+            $this->executeDB("UPDATE pkg_campaign_poll SET skip_after_positive=1 WHERE id IN (18,20)");
+        }
+        if (!$this->indexExists('pkg_phonenumber','voice_opted_out')) {
+            $this->executeDB("ALTER TABLE pkg_phonenumber ADD INDEX voice_opted_out(voice_consent,id_phonebook)");
+        }
+        if (!$this->indexExists('pkg_campaign_run_contact','voice_recent')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_run_contact ADD INDEX voice_recent(user_id,dispatched)");
+        }
         foreach (['pkg_campaign_report', 'pkg_cdr', 'pkg_cdr_failed'] as $table) {
             if (! $this->columnExists($table, 'id_campaign_run')) {
                 $this->executeDB(

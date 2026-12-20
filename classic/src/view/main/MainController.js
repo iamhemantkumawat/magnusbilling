@@ -59,7 +59,7 @@ Ext.define('MBilling.view.main.MainController', {
                         action: item.action
                     });
                     if (item.module === 'campaigndashboard') {
-                        modules.push({text: 'Quick Campaign Run', iconCls: isMobileMenu ? '' : item.iconCls,
+                        modules.push({text: 'Run Saved Campaign', iconCls: isMobileMenu ? '' : item.iconCls,
                             module: 'quickrun', leaf: true, id: 'children-quickrun', action: item.action});
                         modules.push({text: 'Run History', iconCls: isMobileMenu ? '' : item.iconCls,
                             module: 'campaignhistory', leaf: true, id: 'children-campaignhistory', action: 'r'});

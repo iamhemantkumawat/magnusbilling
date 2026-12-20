@@ -17,15 +17,16 @@ final class CampaignQueue
         return $stmt;
     }
 
-    public function locked($callback)
+    public function locked($callback, $owner = 0, $timeout = 5)
     {
-        if (!$this->sql("SELECT GET_LOCK(CONCAT(DATABASE(),'.voice'), 5)")->fetchColumn()) {
+        if (!$this->sql("SELECT GET_LOCK(CONCAT(DATABASE(),'.voice.',?), ?)", (int)$owner, (int)$timeout)->fetchColumn()) {
+            if ($timeout === 0) return false;
             throw new RuntimeException('Campaign worker busy. Try again.');
         }
         try {
             return $callback();
         } finally {
-            $this->sql("SELECT RELEASE_LOCK(CONCAT(DATABASE(),'.voice'))");
+            $this->sql("SELECT RELEASE_LOCK(CONCAT(DATABASE(),'.voice.',?))", (int)$owner);
         }
     }
 
@@ -99,27 +100,27 @@ final class CampaignQueue
                 VALUES(?,?,'queued',NOW(),'',?,?,?,?)", $c->id,$c->id_user,$sip->id,$sip->name,$sip->callerid,$c->voice_budget);
             $id = (int)$this->db->lastInsertId();
             if ($contacts !== null) {
-                $this->sql("INSERT INTO pkg_phonebook(id_user,name,status) VALUES(?,?,1)", $c->id_user, 'Quick run ' . $id);
-                $book = (int)$this->db->lastInsertId();
-                foreach (array_chunk($contacts, 250) as $batch) {
-                    $values = [];
-                    foreach ($batch as $contact) {
-                        array_push($values, $book, $contact['number'], $contact['name']);
+                // Reuse only the last CSV snapshot for this campaign. Lock and
+                // compare every row so a renamed, edited or disabled list stays untouched.
+                $book = $last && $last->quick_csv_book
+                    ? $this->matchingBook($last, $contacts) : null;
+                if (!$book) {
+                    $this->sql("INSERT INTO pkg_phonebook(id_user,name,status) VALUES(?,?,1)", $c->id_user, 'Quick run ' . $id);
+                    $book = (int)$this->db->lastInsertId();
+                    foreach (array_chunk($contacts, 250) as $batch) {
+                        $values = [];
+                        foreach ($batch as $contact) {
+                            array_push($values, $book, $contact['number'], $contact['name']);
+                        }
+                        $this->sql("INSERT INTO pkg_phonenumber(id_phonebook,number,name,voice_consent,status) VALUES "
+                            . implode(',', array_fill(0, count($batch), '(?,?,?,1,1)')), ...$values);
                     }
-                    $this->sql("INSERT INTO pkg_phonenumber(id_phonebook,number,name,voice_consent,status) VALUES "
-                        . implode(',', array_fill(0, count($batch), '(?,?,?,1,1)')), ...$values);
                 }
+                $this->sql('UPDATE pkg_campaign_run SET quick_csv_book=? WHERE id=?', $book,$id);
             }
             $this->sql("INSERT INTO pkg_campaign_run_contact(run_id,user_id,run_phonebook,phone_id,destination)
-                SELECT ?,?,?,MIN(p.id),TRIM(LEADING '+' FROM p.number)
-                FROM pkg_phonenumber p JOIN pkg_phonebook b ON b.id=p.id_phonebook
-                WHERE ((? IS NULL AND EXISTS (SELECT 1 FROM pkg_campaign_phonebook cp
-                    WHERE cp.id_phonebook=b.id AND cp.id_campaign=?)) OR b.id=?)
-                AND b.id_user=? AND b.status=1 AND p.status=1
-                AND p.creationdate<=NOW() AND p.voice_consent=1
-                AND p.number REGEXP '^[+]?[1-9][0-9]{6,14}$'
-                GROUP BY TRIM(LEADING '+' FROM p.number)", $id,$c->id_user,$book,$book,$c->id,$book,$c->id_user);
-            $this->sql("DELETE FROM pkg_campaign_run_contact WHERE run_id=? AND NOT (" . self::eligible() . ")", $id,$c->id);
+                SELECT ?,?,?,phone_id,destination FROM (" . self::candidates() . ") voice_candidates
+                WHERE " . self::permitted(), $id,$c->id_user,$book,$book,$c->id,$book,$c->id_user);
             $count = $this->sql("SELECT COUNT(*) FROM pkg_campaign_run_contact WHERE run_id=?", $id)->fetchColumn();
             if (!$count) {
                 throw new DomainException('No eligible contacts with recorded consent.');
@@ -133,6 +134,104 @@ final class CampaignQueue
         }
     }
 
+    private function matchingBook($last, $contacts)
+    {
+        $book = (int)$last->quick_csv_book;
+        if (!$this->sql("SELECT id FROM pkg_phonebook WHERE id=? AND id_user=? AND status=1
+            AND BINARY name=CONCAT('Quick run ',(SELECT MIN(id) FROM pkg_campaign_run
+                WHERE id_campaign=? AND id_user=? AND quick_csv_book=?)) FOR UPDATE",
+            $book,$last->id_user,$last->id_campaign,$last->id_user,$book)->fetchColumn()) {
+            return null;
+        }
+        $rows = $this->sql("SELECT number,name,(status=1 AND voice_consent=1 AND creationdate<=NOW()) valid
+            FROM pkg_phonenumber WHERE id_phonebook=? ORDER BY id FOR UPDATE", $book);
+        foreach ($contacts as $contact) {
+            $row = $rows->fetch(PDO::FETCH_ASSOC);
+            if (!$row || !$row['valid'] || $row['number'] !== $contact['number'] || $row['name'] !== $contact['name']) {
+                return null;
+            }
+        }
+        return $rows->fetch() ? null : $book;
+    }
+
+    private static function candidates()
+    {
+        return "SELECT MIN(p.id) phone_id,b.id_user user_id,TRIM(LEADING '+' FROM p.number) destination
+            FROM pkg_phonenumber p JOIN pkg_phonebook b ON b.id=p.id_phonebook
+            WHERE ((? IS NULL AND EXISTS (SELECT 1 FROM pkg_campaign_phonebook cp
+                WHERE cp.id_phonebook=b.id AND cp.id_campaign=?)) OR b.id=?)
+            AND b.id_user=? AND b.status=1 AND p.status=1 AND p.creationdate<=NOW()
+            AND p.voice_consent=1 AND p.number REGEXP '^[+]?[1-9][0-9]{6,14}$'
+            GROUP BY b.id_user,TRIM(LEADING '+' FROM p.number)";
+    }
+
+    // The same exclusion checks apply to previews, snapshots and live dispatch.
+    private static function exclusion()
+    {
+        return "CASE WHEN EXISTS (SELECT 1 FROM pkg_voice_suppression sup WHERE sup.id_user=voice_candidates.user_id AND sup.destination=voice_candidates.destination)
+            OR EXISTS (SELECT 1 FROM pkg_phonenumber o FORCE INDEX (voice_opted_out) JOIN pkg_phonebook ob ON ob.id=o.id_phonebook
+                WHERE ob.id_user=voice_candidates.user_id AND o.voice_consent=2 AND TRIM(LEADING '+' FROM o.number)=voice_candidates.destination)
+            THEN 'optedOut' WHEN EXISTS (SELECT 1 FROM pkg_campaign_restrict_phone x WHERE TRIM(LEADING '+' FROM x.number)=voice_candidates.destination)
+            OR EXISTS (SELECT 1 FROM pkg_restrict_phone x WHERE x.id_user IN (0,voice_candidates.user_id) AND TRIM(LEADING '+' FROM x.number)=voice_candidates.destination)
+            THEN 'restricted' ELSE 'ready' END";
+    }
+
+    private static function permitted()
+    {
+        return '(' . self::exclusion() . ")='ready'";
+    }
+
+    public function preview($campaign, $book, $contacts, $duplicates = 0)
+    {
+        $owner = (int)$campaign->id_user;
+        $rows = [];
+        $counts = ['duplicate'=>$duplicates,'invalid'=>0,'inactive'=>0,'missingConsent'=>0,
+            'optedOut'=>0,'restricted'=>0,'ready'=>0];
+        if ($contacts !== null) {
+            $input = count($contacts) + $duplicates;
+            foreach (array_chunk($contacts, 250) as $chunk) {
+                $source = implode(' UNION ALL ', array_fill(0,count($chunk),
+                    "SELECT $owner user_id,CAST(? AS CHAR) destination"));
+                $reasons = $this->sql("SELECT destination,".self::exclusion()." FROM ($source) voice_candidates",
+                    ...array_column($chunk,'number'))->fetchAll(PDO::FETCH_KEY_PAIR);
+                foreach ($chunk as $contact) {
+                    $reason = $reasons[$contact['number']];
+                    $counts[$reason]++;
+                    if ($reason === 'ready' && count($rows)<100) $rows[] = $contact;
+                }
+            }
+        } else {
+            $input = 0;
+            $raw = $this->sql("SELECT CASE
+                WHEN p.number IS NULL OR p.number NOT REGEXP '^[+]?[1-9][0-9]{6,14}$' THEN 'invalid'
+                WHEN p.voice_consent=2 THEN 'optedOut'
+                WHEN COALESCE(p.voice_consent,0)<>1 THEN 'missingConsent'
+                WHEN COALESCE(p.status,0)<>1 OR p.creationdate IS NULL OR p.creationdate>NOW() THEN 'inactive'
+                ELSE 'duplicate' END reason,COUNT(*) n FROM pkg_phonenumber p JOIN pkg_phonebook b
+                ON b.id=p.id_phonebook WHERE b.id=? AND b.id_user=? AND b.status=1 GROUP BY reason",$book,$owner);
+            foreach ($raw as $group) {
+                $counts[$group['reason']] += (int)$group['n'];
+                $input += (int)$group['n'];
+            }
+            $args = [$book,$campaign->id,$book,$owner];
+            $from = " FROM (".self::candidates().") voice_candidates JOIN pkg_phonenumber n
+                ON n.id=phone_id WHERE ".self::permitted();
+            // Each unique candidate consumes one valid row. The rest are duplicates.
+            $groups = $this->sql("SELECT ".self::exclusion()." reason,COUNT(*) n FROM ("
+                .self::candidates().") voice_candidates GROUP BY reason",...$args);
+            foreach ($groups as $group) {
+                $counts[$group['reason']] += (int)$group['n'];
+                $counts['duplicate'] -= (int)$group['n'];
+            }
+            $counts['duplicate'] = max(0,$counts['duplicate']);
+            $rows = $this->sql("SELECT destination AS number,n.name".$from." ORDER BY phone_id LIMIT 100",
+                ...$args)->fetchAll(PDO::FETCH_ASSOC);
+        }
+        $total = $counts['ready'];
+        return ['success'=>true,'counts'=>$counts,'total'=>$total,'input'=>$input,'excluded'=>max(0,$input-$total),
+            'rows'=>$rows];
+    }
+
     // Recheck list membership, consent and account-wide opt-outs immediately before every attempt.
     private static function eligible()
     {
@@ -140,11 +239,7 @@ final class CampaignQueue
             WHERE ((run_phonebook IS NULL AND EXISTS (SELECT 1 FROM pkg_campaign_phonebook cp
                 WHERE cp.id_phonebook=b.id AND cp.id_campaign=?)) OR b.id=run_phonebook)
             AND b.id_user=user_id AND b.status=1 AND p.id=phone_id
-            AND TRIM(LEADING '+' FROM p.number)=destination AND p.status=1 AND p.voice_consent=1)
-            AND NOT EXISTS (SELECT 1 FROM pkg_phonenumber o JOIN pkg_phonebook ob ON ob.id=o.id_phonebook
-                WHERE ob.id_user=user_id AND o.voice_consent=2 AND TRIM(LEADING '+' FROM o.number)=destination)
-            AND NOT EXISTS (SELECT 1 FROM pkg_campaign_restrict_phone x WHERE TRIM(LEADING '+' FROM x.number)=destination)
-            AND NOT EXISTS (SELECT 1 FROM pkg_restrict_phone x WHERE x.id_user IN (0,user_id) AND TRIM(LEADING '+' FROM x.number)=destination)";
+            AND TRIM(LEADING '+' FROM p.number)=destination AND p.status=1 AND p.voice_consent=1)" . " AND " . self::permitted();
     }
 
     // Called under the same database lock as the claim. Count paused/draining runs too.
@@ -160,10 +255,11 @@ final class CampaignQueue
 
     public function next($run, $campaign)
     {
-        $row = $this->sql("SELECT *,(" . self::eligible() . ") AS allowed FROM pkg_campaign_run_contact
+        $row = $this->sql("SELECT *,(" . self::eligible() . ") AS allowed FROM pkg_campaign_run_contact voice_candidates
             WHERE run_id=? AND state='pending' AND due<=NOW() ORDER BY due,id LIMIT 1", $campaign,$run)->fetch(PDO::FETCH_OBJ);
         if ($row && !$row->allowed) {
             $this->sql("UPDATE pkg_campaign_run_contact SET state='excluded' WHERE id=?", $row->id);
+            $this->refresh($run);
             return false;
         }
         return $row;
@@ -172,11 +268,11 @@ final class CampaignQueue
     public function refresh($run)
     {
         $this->sql("UPDATE pkg_campaign_run r JOIN (SELECT run_id,SUM(state='active') live,
-            SUM(state IN ('pending','active','cancelled')) remaining,SUM(attempts) sent,SUM(GREATEST(attempts-1,0)) retries,
+            SUM(state='cancelled') cancelled,SUM(state IN ('pending','active')) remaining,SUM(attempts) sent,SUM(GREATEST(attempts-1,0)) retries,
             SUM(state='answered') answered,SUM(state='failed') failed FROM pkg_campaign_run_contact
             WHERE run_id=? GROUP BY run_id) t ON t.run_id=r.id SET r.active_count=t.live,r.queued_count=t.sent,
             r.retry_count=t.retries,r.answered_count=t.answered,r.failed_count=t.failed,
-            r.remaining_count=t.remaining,r.completed_at=IF(t.remaining=0,COALESCE(r.completed_at,NOW()),r.completed_at),
+            r.cancelled_count=t.cancelled,r.remaining_count=t.remaining,r.completed_at=IF(t.remaining=0,COALESCE(r.completed_at,NOW()),r.completed_at),
             r.status=IF(t.remaining=0 AND r.status IN ('running','queued','paused'),'completed',r.status)", $run);
     }
 

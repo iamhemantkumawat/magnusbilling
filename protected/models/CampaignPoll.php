@@ -54,7 +54,7 @@ class CampaignPoll extends Model
     {
         $rules = [
             ['name, id_campaign', 'required'],
-            ['id_user,ordem_exibicao, repeat, id_campaign, digit_authorize, request_authorize',
+            ['id_user,ordem_exibicao, repeat, id_campaign, digit_authorize, skip_after_positive, request_authorize',
                 'numerical', 'integerOnly' => true],
             ['name, arq_audio', 'length', 'max' => 100],
             ['option0, option1, option2, option3, option4, option5, option6, option7, option8, option9, option10',
