@@ -584,6 +584,7 @@
 	Votre coffre a besoin d'accepter CLI.`,
 	'sip.alias' : `Alias à composer entre les utilisateurs de SIP du même code de compte (société).`,
 	'sip.disallow' : `Interdit à tous les codecs, puis sélectionnez les codecs disponibles ci-dessous pour les activer à l'utilisateur.`,
+    'sip.webrtc': `Normal SIP convient aux téléphones IP et aux softphones. WebRTC permet les appels dans le navigateur. Hybrid accepte les deux sur le même compte.`,
 	'sip.allow' : `Sélectionnez les codecs que le coffre acceptera.`,
 	'sip.host' : ``,
 	'sip.sip_group' : `Lors de l'envoi d'un appel de Dad, ou de la campagne à un groupe, s'appellera tous les utilisateurs de SIP dans le groupe.

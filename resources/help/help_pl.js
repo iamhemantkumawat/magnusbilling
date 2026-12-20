@@ -647,6 +647,7 @@ Let's say there's 1 MagnusBilling server and 3 slave servers, and you want to se
     'sip.callerid': `The Caller ID number that will be shown in their destination. Your trunk needs to accept CLI.`,
     'sip.alias': `Alias to dial between sip accounts from the same AccountCode (company).`,
     'sip.disallow': `Disallow all codecs and then select the codecs available below to enable them to the user.`,
+    'sip.webrtc': `Normal SIP obsługuje telefony IP i softfony. WebRTC umożliwia rozmowy w przeglądarce. Hybrid obsługuje oba tryby na tym samym koncie.`,
     'sip.allow': `Select the codecs that the trunk will accept.`,
     'sip.host': `Dynamic is an option that allows the user to register their account under any IP. If you want to authenticate the user via IP, put the client IP here, let the password field blank and set it to "insecure" to por/invite in the Aditional Informations tab.`,
     'sip.sip_group': `When sending an call from DID, or campaign to a group, will be called all SIP users that are in the group. You can create the groups with any name.||

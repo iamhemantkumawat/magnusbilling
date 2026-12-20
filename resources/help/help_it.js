@@ -589,6 +589,7 @@
 	Il tuo trunk ha bisogno di accettare cli.`,
 	'sip.alias' : `Alias per quadrare tra gli utenti SIP dello stesso accountCode (Azienda).`,
 	'sip.disallow' : `Non consentire tutti i codec e quindi selezionare i codec disponibili qui sotto per abilitarli all'utente.`,
+    'sip.webrtc': `Normal SIP è per telefoni IP e softphone. WebRTC è per il telefono nel browser. Hybrid consente entrambi sullo stesso account.`,
 	'sip.allow' : `Seleziona i codec che il trunk accetterà.`,
 	'sip.host' : `Dynamic è un'opzione che consente all'utente di registrare il proprio account in qualsiasi IP.
 	Se si desidera autenticare l'utente tramite IP, inserire il PI del client qui, consentono il campo della password vuota e impostalo su "Insicure" a por / invitare nella scheda Informazioni Adizionali.`,

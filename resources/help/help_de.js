@@ -585,6 +585,7 @@
 	Ihr Trunk muss CLI akzeptieren.`,
 	'sip.alias' : `Alias, um zwischen SIP-Benutzern aus demselben Kontokode (Firma) zu wählen.`,
 	'sip.disallow' : `Alle Codecs nicht zulassen und dann die unten verfügbaren Codecs auswählen, um sie dem Benutzer zu aktivieren.`,
+    'sip.webrtc': `Normal SIP ist für Tischtelefone und Softphones. WebRTC ist für das Browsertelefon. Hybrid unterstützt beides mit demselben Konto.`,
 	'sip.allow' : `Wählen Sie die Codecs aus, die der Trunk akzeptiert.`,
 	'sip.host' : `Dynamic ist eine Option, mit der der Benutzer ihr Konto unter jeder IP registrieren kann.
 	Wenn Sie den Benutzer über IP authentifizieren möchten, geben Sie den Client-IP hier ein, lassen Sie das Kennwortfeld leer, und legen Sie sie auf "Unsichere", um auf die Registerkarte Atelierinformationen eingeladen zu werden.`,
