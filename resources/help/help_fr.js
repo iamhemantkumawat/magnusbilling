@@ -760,6 +760,9 @@
 	Chaque groupe peut avoir des autorisations spécifiques.
 	Vérifiez le menu Configuration-> Groupe d'utilisateurs.`,
 	'user.id_group_agent' : `Sélectionnez le groupe que les clients de ce détaillant utilisaient.`,
+    'user.telegram_id': `Identifiant Telegram de 20 chiffres maximum.`,
+    'user.telegram_username': `Nom Telegram avec ou sans @.`,
+    'user.campaign_concurrency': `Nombre maximal d’appels simultanés pour toutes les campagnes de cet utilisateur.`,
 	'user.id_plan' : `Plan qui sera utilisé pour charger les clients.`,
 	'user.language' : `Langue.
 	Cette langue est utilisée pour une fonction système, mais pas pour la langue du panneau.`,

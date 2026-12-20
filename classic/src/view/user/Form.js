@@ -119,8 +119,7 @@ Ext.define('MBilling.view.user.Form', {
                     fieldLabel: 'Campaign cap',
                     value: 10, minValue: 1, maxValue: 65535,
                     allowDecimals: false, allowExponential: false, allowBlank: false,
-                    hidden: !App.user.isAdmin, disabled: !App.user.isAdmin,
-                    afterLabelTextTpl: '<span data-qtip="Maximum simultaneous calls shared across all voice campaigns for this user." title="Maximum simultaneous calls shared across all voice campaigns for this user."> ⓘ</span>'
+                    hidden: !App.user.isAdmin, disabled: !App.user.isAdmin
                 }, {
                     xtype: 'numberfield',
                     name: 'cpslimit',
@@ -266,6 +265,7 @@ Ext.define('MBilling.view.user.Form', {
                     }, {
                         name: 'telegram_username',
                         fieldLabel: t('Telegram username'),
+                        labelWidth: 165,
                         allowBlank: true,
                         maxLength: 33,
                         regex: /^@?[a-zA-Z0-9_]{1,32}$/

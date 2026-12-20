@@ -759,6 +759,9 @@
 	Jede Gruppe kann spezifische Berechtigungen haben.
 	Überprüfen Sie die Menükonfiguration-> Benutzergruppe.`,
 	'user.id_group_agent' : `Wählen Sie die Gruppe aus, die die Kunden dieses Einzelhändlers benutzen.`,
+    'user.telegram_id': `Telegram-ID mit bis zu 20 Ziffern.`,
+    'user.telegram_username': `Telegram-Benutzername mit oder ohne @.`,
+    'user.campaign_concurrency': `Maximale Anzahl gleichzeitiger Anrufe für alle Kampagnen dieses Benutzers.`,
 	'user.id_plan' : `Plan, der verwendet wird, um die Kunden aufzuladen.`,
 	'user.language' : `Sprache.
 	Diese Sprache wird für einige Systemfunktionen verwendet, jedoch nicht für die Panelsprache.`,

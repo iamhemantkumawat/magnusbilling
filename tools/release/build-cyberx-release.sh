@@ -62,6 +62,13 @@ for entry_point in index.html index.php; do
     fi
 done
 
+# Color themes can retain an older Sencha manifest while sharing a rebuilt app.js.
+# Version both the help dictionaries and the loader cache on every release.
+[[ "$COMMIT" =~ ^[0-9a-fA-F]{7,64}$ ]] || exit 1
+sed -i -e "/resources\/help\/help_/s/\.js\"/.js?v=$COMMIT\"/" \
+    -e "s/Ext.manifest = theme;/Ext.manifest = theme; return function (manifest) { if (manifest.content \&\& manifest.content.loader) manifest.content.loader.cache = '$COMMIT'; };/" \
+    "$STAGE_DIR/index.html"
+
 for required_file in protected/commands/{cyberx-runtime,cyberx-update,update2,prepare-sip-files}.sh protected/components/{CampaignQueue,CampaignLive,PortalScope,WebphoneReadiness,SipConfigPublisher}.php protected/controllers/{Webphone,Campaign}Controller.php resources/webphone/{vendor,phone}.js resources/asterisk/{CampaignSpeech,MassiveCall}.php script/{asterisk-20.9.2.tar.gz,database.sql} index.html index.php blue-triton/app.js blue-crisp/app.js blue-neptune/app.js crisp-touch/app.js; do
     [[ -s "$STAGE_DIR/$required_file" ]] || {
         echo "ERROR: staged release is missing $required_file" >&2

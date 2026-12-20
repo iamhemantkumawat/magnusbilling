@@ -925,6 +925,9 @@ Digamos que tenha selecionado 3 troncos, e você deseja enviar 1 chamada para pr
     'user.password': `Senha para logar no painel de cliente.`,
     'user.id_group': `Existe 3 tipos de grupos: Administrador, Revendedor e Cliente. Você pode criar ou editar qualquer destes grupos. Cada grupo tem suas permissōes específicas. Veja o menu Configurações, Grupo para Clientes.`,
     'user.id_group_agent': `Selecione o grupo que os clientes deste revendedor usaram.`,
+    'user.telegram_id': `ID do Telegram com até 20 dígitos.`,
+    'user.telegram_username': `Usuário do Telegram com ou sem @.`,
+    'user.campaign_concurrency': `Máximo de chamadas simultâneas em todas as campanhas do usuário.`,
     'user.id_plan': `Plano usado para tarifar este cliente.`,
     'user.language': `Idioma. Esta idioma é usado para algumas funçōes do sistema, mas não para o idioma do painel.`,
     'user.prefix_local': `Esta regra permite o cliente discar no formato local. ||EX 0 DDD ou somente o número dentro de seu DDD. As regras são separadas por vírgula e composta por 2 ou 3 parâmetros separados por /.
