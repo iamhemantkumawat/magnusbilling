@@ -10,7 +10,7 @@ Ext.define('MBilling.view.dashboard.Module', {
     autoShow: true,
     xtype: 'container',
     bodyPadding: 5,
-    requires: ['Ext.ux.layout.ResponsiveColumn', 'MBilling.view.dashboard.Network', 'MBilling.view.dashboard.NetworkChart', 'MBilling.view.dashboard.DashboardController'],
+    requires: ['Ext.button.Segmented', 'Ext.ux.layout.ResponsiveColumn', 'MBilling.view.dashboard.Network', 'MBilling.view.dashboard.NetworkChart', 'MBilling.view.dashboard.DashboardController'],
     layout: 'responsivecolumn',
     controller: 'dashboard',
     listeners: {
@@ -132,11 +132,17 @@ Ext.define('MBilling.view.dashboard.Module', {
                         bodyPadding: 16,
                         scrollable: 'y',
                         tbar: [{
+                            xtype: 'segmentedbutton', allowMultiple: false, allowDepress: false,
+                            items: [
+                                {text: 'Daily', pressed: true, handler: 'selectPrefixPeriod'},
+                                {text: 'Last 7 days', itemId: 'prefixWeek', handler: 'selectPrefixPeriod'}
+                            ]
+                        }, {
                             xtype: 'datefield', itemId: 'prefixDate', format: 'Y-m-d',
                             editable: false, width: 145, emptyText: t('Today'),
                             listeners: {select: 'selectPrefixDay'}
                         }, {
-                            text: t('Today'), handler: 'selectPrefixDay'
+                            itemId: 'prefixToday', text: t('Today'), handler: 'selectPrefixDay'
                         }],
                         html: 'Loading…',
                         listeners: {afterrender: 'loadDestinations', show: 'loadDestinations'}

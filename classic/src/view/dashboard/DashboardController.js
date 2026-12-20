@@ -30,9 +30,21 @@ Ext.define('MBilling.view.dashboard.DashboardController', {
         clearInterval(this.statusTimer);
         this.callParent(arguments);
     },
+    selectPrefixPeriod: function(button) {
+        var panel = this.lookupReference('destinationPrefixes'),
+            weekly = button.getItemId() === 'prefixWeek';
+        if (!!panel.prefixWeekly === weekly) return;
+        panel.prefixWeekly = weekly;
+        panel.down('#prefixDate').setVisible(!weekly);
+        panel.down('#prefixToday').setVisible(!weekly);
+        this.refreshPrefixPeriod(panel);
+    },
     selectPrefixDay: function(control) {
         var panel = this.lookupReference('destinationPrefixes');
         panel.prefixDay = control.isXType('datefield') ? control.getValue() : null;
+        this.refreshPrefixPeriod(panel);
+    },
+    refreshPrefixPeriod: function(panel) {
         panel.nextPrefixRefresh = 0;
         panel.loadingPrefixes = false;
         panel.update('Loading…');
@@ -46,7 +58,7 @@ Ext.define('MBilling.view.dashboard.DashboardController', {
         Ext.Ajax.request({
             url: 'index.php/callSummaryDayPrefix/topDestinations',
             method: 'POST',
-            params: day ? {day: day} : {},
+            params: panel.prefixWeekly ? {period: 'week'} : (day ? {day: day} : {}),
             callback: function(options, ok, response) {
                 if (panel.destroyed || me.destroyed || panel.loadingPrefixes !== request) return;
                 panel.loadingPrefixes = false;
@@ -56,6 +68,10 @@ Ext.define('MBilling.view.dashboard.DashboardController', {
                     panel.update('Destination summary unavailable.');
                     return;
                 }
+                if (panel.prefixWeekly) {
+                    panel.update(me.destinationBars(data.rows, false, true));
+                    return;
+                }
                 var picker = panel.down('#prefixDate');
                 picker.setMaxValue(Ext.Date.parse(data.today, 'Y-m-d'));
                 picker.setValue(Ext.Date.parse(data.day, 'Y-m-d'));
@@ -63,11 +79,11 @@ Ext.define('MBilling.view.dashboard.DashboardController', {
             }
         });
     },
-    destinationBars: function(rows, today) {
+    destinationBars: function(rows, today, weekly) {
         var total = rows.length ? Number(rows[0].total) : 0,
             remaining = total,
-            html = '<div style="margin-bottom:16px">Answered calls' + (today ? ' · ' + t('Today') : '') + '</div>';
-        if (!total) return html + 'No answered calls with a prefix on this day.';
+            html = '<div style="margin-bottom:16px">Answered calls' + (weekly ? ' · Last 7 days' : (today ? ' · ' + t('Today') : '')) + '</div>';
+        if (!total) return html + 'No answered calls with a prefix for this period.';
         function bar(label, calls, color) {
             var share = 100 * calls / total,
                 percent = share < 0.1 ? '&lt;0.1' : String(Math.round(share * 10) / 10);
