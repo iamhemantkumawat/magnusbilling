@@ -69,23 +69,24 @@ Ext.define('MBilling.view.campaignSend.QuickRun', {
                     field('start').setDisabled(!ready || (params.run_csv && !field('consent').getValue()));
                 }});
         }
-        me.items = [{xtype: 'panel', region: 'north', bodyPadding: 14, layout: 'anchor',
-            defaults: {width: '100%', labelWidth: 135}, items: [
-                {xtype: 'campaigncombo', itemId: 'saved', fieldLabel: 'Saved campaign', listeners: {change: update}},
+        me.items = [{xtype: 'panel', region: 'north', bodyPadding: 10, border: false, layout: 'anchor',
+            defaults: {anchor: '100%', labelAlign: 'right', labelWidth: 140, maxWidth: 780}, items: [
+                {xtype: 'campaigncombo', itemId: 'saved', emptyText: 'Select a campaign', fieldLabel: 'Saved campaign', listeners: {change: update}},
                 {xtype: 'combo', itemId: 'source', fieldLabel: 'Numbers from', editable: false, queryMode: 'local',
                     store: [['book','Phonebook'],['csv','CSV file']], value: 'book', listeners: {change: update}},
-                {xtype: 'phonebookcombo', itemId: 'book', listeners: {change: update}},
-                {xtype: 'component', hidden: true, itemId: 'hint', html: 'UTF-8 CSV · number,name (name optional) · Include country codes. Start saves a new phonebook. Existing opt-outs still apply.'},
+                {xtype: 'phonebookcombo', itemId: 'book', emptyText: 'Select a phonebook', listeners: {change: update}},
+                {xtype: 'component', hidden: true, itemId: 'hint', margin: '0 0 6 145', html: 'UTF-8 CSV · number,name (name optional) · Include country codes. Start saves a new phonebook. Existing opt-outs still apply.'},
                 {xtype: 'filefield', hidden: true, itemId: 'file', fieldLabel: 'CSV file', buttonText: 'Choose CSV', listeners: {change: readFile}},
-                {xtype: 'checkbox', hidden: true, itemId: 'consent', boxLabel: 'I confirm every imported contact has consented to voice calls.',
+                {xtype: 'checkbox', hidden: true, itemId: 'consent', margin: '0 0 0 145', boxLabel: 'I confirm every imported contact has consented to voice calls.',
                     listeners: {change: function (box, value) { if (me.rendered && field('source').getValue() === 'csv') field('start').setDisabled(!ready || !value); }}}
             ]},
             {xtype: 'grid', itemId: 'preview', region: 'center', title: 'Select a campaign and list to preview contacts',
                 store: {fields: ['number','name'], data: []}, columns: [
                     {text: 'Number', dataIndex: 'number', flex: 1, renderer: Ext.util.Format.htmlEncode},
                     {text: 'Name', dataIndex: 'name', flex: 1, renderer: Ext.util.Format.htmlEncode}
-                ], bbar: ['Only this run uses the selected list.', '->',
-                    {text: 'Start campaign', itemId: 'start', disabled: true, handler: function () { if (ready) send(true); }}]}];
+                ], bbar: [
+                    {text: 'Start campaign', iconCls: 'x-fa fa-play', itemId: 'start', disabled: true, handler: function () { if (ready) send(true); }},
+                    {xtype: 'tbtext', text: 'Only this run uses the selected list.'}]}];
         me.callParent(arguments);
     }
 });

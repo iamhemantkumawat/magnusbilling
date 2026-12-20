@@ -31,6 +31,7 @@ Ext.define('MBilling.view.user.Form', {
                 bodyPadding: 5,
                 defaults: {
                     labelAlign: 'right',
+                    labelWidth: 150,
                     plugins: 'markallowblank',
                     allowBlank: false,
                     anchor: '100%',
@@ -480,12 +481,19 @@ Ext.define('MBilling.view.user.Form', {
                     readOnly: !App.user.isAdmin,
                     hidden: !haveServiceMenu
                 }, {
-                    xtype: 'numberfield',
+                    xtype: 'textfield',
                     name: 'callingcard_pin',
                     fieldLabel: t('CallingCard PIN'),
-                    minValue: 100000,
-                    maxLength: 6,
-                    minLength: 6
+                    validator: function (value) {
+                        // Existing imports can have longer PINs. Never reuse the last
+                        // selected record when the same form is opened for creation.
+                        var record = me.recordStore;
+                        if (me.idRecord > 0 && record && record.get('id') == me.idRecord &&
+                            value === String(record.get('callingcard_pin'))) {
+                            return true;
+                        }
+                        return /^[1-9][0-9]{5}$/.test(value) || 'Enter a six-digit PIN from 100000 to 999999.';
+                    }
                 }, {
                     xtype: 'fieldcontainer',
                     layout: 'hbox',
