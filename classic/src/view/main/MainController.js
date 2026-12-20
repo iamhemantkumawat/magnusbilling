@@ -22,6 +22,15 @@ Ext.define('MBilling.view.main.MainController', {
         me.callParent(arguments);
         App.callLogout = me.callLogout;
     },
+    campaignMenuLabel: function(text) {
+        // Some menu entries arrive as literal English labels. Keep translated names intact.
+        switch (text) {
+            case 'Quick Campaign': return 'Create Quick Campaign';
+            case 'Campaigns DashBoard': return 'Campaigns Dashboard';
+            case 'Campaign Report': return 'Campaign Call Report';
+            default: return text;
+        }
+    },
     loadMenuStandard: function(menu) {
         var me = this,
             modules = [],
@@ -48,7 +57,7 @@ Ext.define('MBilling.view.main.MainController', {
         Ext.each(App.user.menu, function(menuItem) {
             if (!Ext.isEmpty(menuItem.rows)) {
                 Ext.each(menuItem.rows, function(item) {
-                    text = (item.text.indexOf('t(') !== -1) ? eval(item.text) : item.text;
+                    text = me.campaignMenuLabel(item.text.indexOf('t(') !== -1 ? eval(item.text) : item.text);
                     modules.push({
                         text: text,
                         iconCls: isMobileMenu ? '' : item.iconCls,
@@ -191,7 +200,7 @@ Ext.define('MBilling.view.main.MainController', {
             text;
         menu = menu || [];
         Ext.each(menu, function(item) {
-            text = (item.text.indexOf('t(') !== -1) ? eval(item.text) : item.text;
+            text = me.campaignMenuLabel(item.text.indexOf('t(') !== -1 ? eval(item.text) : item.text);
             item.text = text;
             item.iconCls = isMobileMenu ? '' : item.iconCls;
             item.children = me.formatSubModuleStandard(item.rows, isMobileMenu);

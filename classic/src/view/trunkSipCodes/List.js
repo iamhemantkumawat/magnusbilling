@@ -21,10 +21,13 @@
 Ext.define('MBilling.view.trunkSipCodes.List', {
     extend: 'Ext.ux.grid.Panel',
     alias: 'widget.trunksipcodeslist',
-    store: 'TrunkSipCodes',
+    requires: ['MBilling.store.TrunkSipCodes'],
     fieldSearch: 'ip',
     initComponent: function() {
         var me = this;
+        // Remote grouping can initiate a read as soon as the store is constructed.
+        me.store = Ext.getStore('TrunkSipCodes') ||
+            Ext.create('MBilling.store.TrunkSipCodes', {storeId: 'TrunkSipCodes'});
         me.buttonCsv = false;
         me.allowPrint = false;
         me.buttonUpdateLot = false;

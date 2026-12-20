@@ -78,3 +78,11 @@ for (const admin of [true,false]) {
     assert.equal(shown['#campaignMessages'],true);
 }
 console.log('Client and admin wizard configurations passed');
+
+const labels = load('main/MainController').campaignMenuLabel;
+assert.equal(labels('Campaigns DashBoard'), 'Campaigns Dashboard');
+assert.equal(labels('Campaign Report'), 'Campaign Call Report');
+assert.equal(labels('Quick Campaign'), 'Create Quick Campaign');
+assert.equal(labels('Campanhas'), 'Campanhas');
+assert.ok(!fs.readFileSync('classic/src/Application.js','utf8').includes("'TrunkSipCodes'"));
+assert.ok(load('trunkSipCodes/List').requires.includes('MBilling.store.TrunkSipCodes'));

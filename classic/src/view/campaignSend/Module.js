@@ -37,7 +37,7 @@ Ext.define('MBilling.view.campaignSend.Module', {
                                 win.close();
                                 if (data.run) return MBilling.view.campaignDashboard.RunMonitor.open(id, data.run.id);
                             }
-                            Ext.Msg.alert('Quick Campaign', Ext.String.htmlEncode(data.msg || data.message ||
+                            Ext.Msg.alert('Create Quick Campaign', Ext.String.htmlEncode(data.msg || data.message ||
                                 (ok && data.success ? 'Campaign queued.' : 'Check campaign, account and eligible contacts.')));
                         }});
                 }}]

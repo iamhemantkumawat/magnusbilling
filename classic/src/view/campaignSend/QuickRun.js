@@ -59,7 +59,7 @@ Ext.define('MBilling.view.campaignSend.QuickRun', {
                     var data = Ext.decode(response.responseText, true) || {};
                     if (!ok || !data.success) {
                         reset();
-                        return Ext.Msg.alert('Quick Campaign Run', Ext.String.htmlEncode(data.msg || data.message || 'Check the list and campaign.'));
+                        return Ext.Msg.alert('Run Saved Campaign', Ext.String.htmlEncode(data.msg || data.message || 'Check the list and campaign.'));
                     }
                     if (start) {
                         reset();
