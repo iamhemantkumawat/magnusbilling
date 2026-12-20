@@ -822,6 +822,12 @@ class UpdateMysqlCommand extends CConsoleCommand
             $this->update($version);
         }
         // Custom schema is independent of the official migration counter.
+        if (! $this->columnExists('pkg_user', 'telegram_id')) {
+            $this->executeDB("ALTER TABLE `pkg_user` ADD `telegram_id` varchar(20) DEFAULT ''");
+        }
+        if (! $this->columnExists('pkg_user', 'telegram_username')) {
+            $this->executeDB("ALTER TABLE `pkg_user` ADD `telegram_username` varchar(33) DEFAULT ''");
+        }
         if (!$this->columnExists('pkg_sip','remove_existing')) {
             $this->executeDB("ALTER TABLE pkg_sip ADD remove_existing ENUM('yes','no') NOT NULL DEFAULT 'yes'");
         }
