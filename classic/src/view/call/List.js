@@ -110,7 +110,7 @@ Ext.define('MBilling.view.call.List', {
             dataIndex: 'real_sessiontime',
             renderer: Helper.Util.formatsecondsToTime,
             flex: 3,
-            hidden: true,
+            hidden: !App.user.isAdmin,
             hideable: App.user.isAdmin
         }, {
             header: t('Username'),
@@ -209,9 +209,9 @@ Ext.define('MBilling.view.call.List', {
             dataIndex: 'id_campaign',
             comboFilter: 'campaigncombo',
             flex: 3,
-            hidden: false
+            hidden: true
         }, {
-            header: 'Run ID', dataIndex: 'id_campaign_run', flex: 2
+            header: 'Run ID', dataIndex: 'id_campaign_run', hidden: true, hideable: true, flex: 2
         }, {
             xtype: 'templatecolumn',
             tpl: '{idServername}',
@@ -219,7 +219,7 @@ Ext.define('MBilling.view.call.List', {
             dataIndex: 'id_server',
             comboFilter: 'serverscombo',
             flex: 3,
-            hidden: !App.user.isAdmin || window.isTablet,
+            hidden: true,
             hideable: App.user.isAdmin
         }]
         me.callParent(arguments);

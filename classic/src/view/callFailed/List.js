@@ -93,10 +93,10 @@ Ext.define('MBilling.view.callFailed.List', {
         }, {
             header: t('Type'), dataIndex: 'sipiax', renderer: Helper.Util.formatCallType, flex: 3
         }, {
-            header: t('Campaign'), dataIndex: 'idCampaignname', sortable: false, flex: 3,
+            header: t('Campaign'), dataIndex: 'idCampaignname', hidden: true, hideable: true, sortable: false, flex: 3,
             renderer: Ext.String.htmlEncode
         }, {
-            header: 'Run ID', dataIndex: 'id_campaign_run', flex: 2
+            header: 'Run ID', dataIndex: 'id_campaign_run', hidden: true, hideable: true, flex: 2
         }, {
             header: t('Status'),
             dataIndex: 'terminatecauseid',
@@ -136,7 +136,7 @@ Ext.define('MBilling.view.callFailed.List', {
             dataIndex: 'id_server',
             comboFilter: 'serverscombo',
             flex: 3,
-            hidden: !App.user.isAdmin || window.isTablet,
+            hidden: true,
             hideable: App.user.isAdmin
         }]
         me.callParent(arguments);
