@@ -82,7 +82,7 @@ if [[ -f "$ROOT_DIR/app/model/CallSummaryDayPrefix.js" ]]; then
             echo "Unexpected sidebar Webphone shortcut in $profile" >&2
             exit 1
         fi
-        for marker in campaignhistorymodule campaigndashboardmodule 'onWebphone' 'mbweb-' magnussentinelmodule callsummarydayprefixmodule callsummarymonthprefixmodule callsummaryperprefixmodule 'Endpoint Details' 'Simultaneous & CPS'; do
+        for marker in MBilling.view.iaagent.{Module,Controller,List,Form,Lookup} MBilling.{model,store}.Iaagent campaignhistorymodule campaigndashboardmodule 'onWebphone' 'mbweb-' magnussentinelmodule callsummarydayprefixmodule callsummarymonthprefixmodule callsummaryperprefixmodule 'Endpoint Details' 'Simultaneous & CPS'; do
             grep -Fq "$marker" "$STAGE_DIR/$profile/app.js" || {
                 echo "Missing $marker in $profile" >&2
                 exit 1
