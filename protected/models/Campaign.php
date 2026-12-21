@@ -56,6 +56,23 @@ class Campaign extends Model
         return 'id';
     }
 
+    // Multipart campaign forms may submit the visible combo label.
+    public static function normalizeVoicePreset($value)
+    {
+        if ($value === null) return null;
+        if (!is_string($value)) return 'invalid';
+        $value = trim($value);
+        $labels = [
+            'Use system voice'=>'', 'null'=>'', 'undefined'=>'',
+            'English (US)'=>'en-US', 'English (UK)'=>'en-GB',
+            'English (India)'=>'en-IN', 'English (Australia)'=>'en-AU',
+            'Hindi (India)'=>'hi-IN', 'Italian'=>'it-IT', 'Spanish (Spain)'=>'es-ES',
+            'German'=>'de-DE', 'Portuguese (Brazil)'=>'pt-BR',
+            'Portuguese (Portugal)'=>'pt-PT', 'Turkish'=>'tr-TR',
+        ];
+        return $labels[$value] ?? $value;
+    }
+
     /**
      * @return array validacao dos campos da model.
      */
@@ -64,6 +81,7 @@ class Campaign extends Model
         $rules = [
             ['name, id_user', 'required'],
             ['voice_concurrency','numerical','integerOnly'=>true,'min'=>1,'max'=>65535,'allowEmpty'=>false],
+            ['voice_preset','filter','filter'=>[self::class,'normalizeVoicePreset']],
             ['voice_preset','match','pattern'=>'/^(en-(US|GB|IN|AU)|hi-IN|it-IT|es-ES|de-DE|pt-(BR|PT)|tr-TR)$/D','allowEmpty'=>true],
             ['voice_flow','length','max'=>12000],
             ['voice_audio_key','match','pattern'=>'/^[0-9]?$/D','allowEmpty'=>true,'message'=>'Leave Key for Audio 2 blank or select one digit from 0 to 9.'],

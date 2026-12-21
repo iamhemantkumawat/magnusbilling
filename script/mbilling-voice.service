@@ -1,0 +1,24 @@
+[Unit]
+Description=MagnusBilling managed campaign worker
+After=network.target mariadb.service asterisk.service
+ConditionPathExists=/etc/mbilling-voice-worker.json
+
+[Service]
+User=www-data
+WorkingDirectory=/var/www/html/mbilling
+ExecStart=/usr/bin/php cron.php massivecall managed
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/www/html/mbilling/protected/runtime
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+MemoryMax=192M
+CPUQuota=25%
+Nice=10
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

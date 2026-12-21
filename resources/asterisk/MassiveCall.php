@@ -21,6 +21,33 @@
 
 class MassiveCall
 {
+    // Resolve registered devices just before Dial. A single Dial cancels the
+    // remaining legs when one device answers. Keep static peers unchanged.
+    public static function campaignTargets($agi, $sip, $targets)
+    {
+        if ($sip->host !== 'dynamic') {
+            return $targets;
+        }
+        $legs = [];
+        foreach (explode('&', $targets) as $peer) {
+            if (!preg_match('~^PJSIP/([A-Za-z0-9_.-]+)$~D', $peer, $match)) {
+                continue;
+            }
+            $contacts = (string)$agi->get_variable('PJSIP_DIAL_CONTACTS(' . $match[1] . ')', true);
+            if ($contacts === '') {
+                continue;
+            }
+            // Never let registration data add Dial options or another endpoint.
+            foreach (explode('&', $contacts) as $leg) {
+                if (!preg_match('~^' . preg_quote($peer, '~') . '/sips?:[^\\s,|"\\\\$\\x00-\\x1f\\x7f]+$~iD', $leg)) {
+                    return $targets;
+                }
+                $legs[$leg] = true;
+            }
+        }
+        return $legs ? implode('&', array_keys($legs)) : $targets;
+    }
+
     public static function skipPoll($poll, $previous)
     {
         return !empty($poll->skip_after_positive) && is_numeric($previous) && $previous > 0;
@@ -421,6 +448,9 @@ class MassiveCall
                         $modelSip = $agi->query($sql)->fetch(PDO::FETCH_OBJ);
 
                         $dialstr = $MAGNUS::sipTransferTargets($modelSip);
+                        if ($voice) {
+                            $dialstr = self::campaignTargets($agi, $modelSip, $dialstr);
+                        }
 
                         $MAGNUS->startRecordCall($agi);
 
