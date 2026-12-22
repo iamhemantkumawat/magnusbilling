@@ -116,6 +116,8 @@ jobs:
           php -l protected/components/SipConfigPublisher.php
           php -l resources/asterisk/DidAgi.php
           bash -n protected/commands/prepare-sip-files.sh
+          php protected/tests/UserTelegramTest.php
+          php protected/tests/ProxypayPaymentTest.php
           php tests/sip-publisher.php
           bash -n protected/commands/cyberx-update.sh
           for script in script/install.sh protected/commands/{update,update2,updateCommand,cyberx-runtime}.sh; do bash -n "$script"; done

@@ -821,13 +821,59 @@ class UpdateMysqlCommand extends CConsoleCommand
             $version = '8.0.0.27';
             $this->update($version);
         }
+
+        if ($version == '8.0.0.27') {
+            $this->logMessage('Applying database migration 8.0.0.27 -> 8.0.0.28 for Telegram contact fields.');
+            if (! $this->columnExists('pkg_user', 'telegram_id')) {
+                $this->executeDB("ALTER TABLE `pkg_user` ADD `telegram_id` varchar(20) DEFAULT ''");
+            }
+            if (! $this->columnExists('pkg_user', 'telegram_username')) {
+                $this->executeDB("ALTER TABLE `pkg_user` ADD `telegram_username` varchar(33) DEFAULT ''");
+            }
+            $version = '8.0.0.28';
+            $this->update($version);
+        }
+
+        if ($version == '8.0.0.28') {
+            $this->logMessage('Applying database migration 8.0.0.28 -> 8.0.0.29 for ProxyPay.');
+            foreach ([
+                'proxypay_key' => 'VARCHAR(500) NULL',
+                'proxypay_entity' => 'VARCHAR(5) NULL',
+                'proxypay_hours' => 'INT NOT NULL DEFAULT 24',
+                'proxypay_sandbox' => 'TINYINT NOT NULL DEFAULT 1',
+            ] as $column => $definition) {
+                if (! $this->columnExists('pkg_method_pay', $column)) {
+                    $this->executeDB("ALTER TABLE pkg_method_pay ADD `$column` $definition");
+                }
+            }
+            $this->executeDB("CREATE TABLE IF NOT EXISTS `pkg_proxypay_payment` (
+              `order_id` CHAR(32) NOT NULL PRIMARY KEY,
+              `id_method` INT NOT NULL,
+              `id_user` INT NOT NULL,
+              `owner_id` INT NOT NULL,
+              `sandbox` TINYINT NOT NULL,
+              `entity_id` INT NOT NULL,
+              `reference_id` BIGINT UNSIGNED NOT NULL,
+              `payment_id` BIGINT UNSIGNED NULL,
+              `amount` DECIMAL(10,2) NOT NULL,
+              `credit` DECIMAL(10,2) NOT NULL,
+              `created_at` DATETIME NOT NULL,
+              `expires_at` DATETIME NOT NULL,
+              `paid_at` DATETIME NULL,
+              `id_refill` INT NULL,
+              UNIQUE KEY `proxypay_event` (`sandbox`,`entity_id`,`payment_id`),
+              KEY `proxypay_customer` (`id_user`,`created_at`)
+            ) ENGINE=InnoDB");
+            $this->executeDB("INSERT INTO `pkg_method_pay`
+            (id_user, payment_method, show_name, country, active, active_agent, url, username, pagseguro_TOKEN, fee, min, max, showFields)
+            SELECT 1, 'proxypay', 'ProxyPay (Multicaixa)', 'Global', 0, 0, '', '', '', 0, 500, 100000,
+            'payment_method,show_name,id_user,country,active,min,max,fee,proxypay_key,proxypay_entity,proxypay_hours,proxypay_sandbox'
+            FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM pkg_method_pay WHERE payment_method = 'proxypay' AND id_user = 1)");
+            $version = '8.0.0.29';
+            $this->update($version);
+        }
+
         // Custom schema is independent of the official migration counter.
-        if (! $this->columnExists('pkg_user', 'telegram_id')) {
-            $this->executeDB("ALTER TABLE `pkg_user` ADD `telegram_id` varchar(20) DEFAULT ''");
-        }
-        if (! $this->columnExists('pkg_user', 'telegram_username')) {
-            $this->executeDB("ALTER TABLE `pkg_user` ADD `telegram_username` varchar(33) DEFAULT ''");
-        }
         if (!$this->columnExists('pkg_sip','remove_existing')) {
             $this->executeDB("ALTER TABLE pkg_sip ADD remove_existing ENUM('yes','no') NOT NULL DEFAULT 'yes'");
         }
@@ -896,9 +942,6 @@ class UpdateMysqlCommand extends CConsoleCommand
         }
         if (!$this->columnExists('pkg_campaign_report', 'live_uid')) {
             $this->executeDB("ALTER TABLE pkg_campaign_report ADD live_uid VARCHAR(64) NULL");
-        }
-        if (!$this->indexExists('pkg_campaign_report','idx_run_phone')) {
-            $this->executeDB("ALTER TABLE pkg_campaign_report ADD INDEX idx_run_phone(id_campaign_run,id_phonenumber,id)");
         }
         foreach (['route_type'=>'VARCHAR(10)', 'route_id'=>'INT', 'route_result'=>'VARCHAR(24)'] as $field=>$type) {
             if (!$this->columnExists('pkg_campaign_report', $field)) {
@@ -1027,6 +1070,9 @@ class UpdateMysqlCommand extends CConsoleCommand
             }
         }
 
+        if (!$this->indexExists('pkg_campaign_report','idx_run_phone')) {
+            $this->executeDB("ALTER TABLE pkg_campaign_report ADD INDEX idx_run_phone(id_campaign_run,id_phonenumber,id)");
+        }
         if (! $this->columnExists('pkg_cdr_failed', 'id_campaign')) {
             $this->executeDB("ALTER TABLE `pkg_cdr_failed` ADD `id_campaign` INT NULL DEFAULT NULL AFTER `id_prefix`");
         }
