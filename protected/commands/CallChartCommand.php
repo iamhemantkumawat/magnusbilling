@@ -110,14 +110,25 @@ class CallChartCommand extends ConsoleCommand
 
                 $uniqueid    = $call[12];
                 $trunk       = null;
-                if (preg_match('/^PJSIP\/([^-\s]+)/', $channel, $m)) {
-                    $sip_account = $m[1];
+                $browserLine = null;
+                if (preg_match('~^PJSIP/mbweb-([1-9][0-9]{0,9})-[0-9a-fA-F]{8}$~D', $channel, $match)) {
+                    // Hybrid peers are generated from the SIP row, never from Caller ID.
+                    $alias = 'mbweb-' . $match[1];
+                    $browserLine = Sip::model()->findByPk($match[1],
+                        "host = 'dynamic' AND webrtc = 'hybrid' AND status = 1 AND secret <> ''");
+                    if (!$browserLine || Sip::model()->exists('name = :alias', [':alias' => $alias])) {
+                        continue;
+                    }
+                    $modelSip1 = $browserLine;
+                    $sip_account = $browserLine->name;
                 } else {
-                    $sip_account = '';
+                    if (str_starts_with($channel, 'PJSIP/mbweb-')) {
+                        continue;
+                    }
+                    $sip_account = preg_match('/^PJSIP\/([^-\s]+)/', $channel, $m) ? $m[1] : '';
+                    $modelSip1 = Sip::model()->find('name = :key', [':key' => $sip_account]);
                 }
-                $ndiscado    = trim($call[2]);
-
-                $modelSip1 = Sip::model()->find('name = :key', [':key' => $sip_account]);
+                $ndiscado = trim($call[2]);
                 $accountcode = isset($modelSip1->idUser->username) ? $modelSip1->idUser->username : '';
                 $codec       = substr($call[5], 1, 5);
 
@@ -202,7 +213,7 @@ class CallChartCommand extends ConsoleCommand
                                 } else {
                                     continue;
                                 }
-                            } else if (strlen($ndiscado) > 15) {
+                            } else if (!$browserLine && strlen($ndiscado) > 15) {
                                 $tech     = substr($ndiscado, 0, $ip_tech_length);
                                 $modelSip1 = Sip::model()->find('techprefix = :key AND host != "dynamic" ', [':key' => $tech]);
                             }
