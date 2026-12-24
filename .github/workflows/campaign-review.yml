@@ -1,0 +1,71 @@
+name: Stage official MB8 for campaign review
+on:
+  schedule:
+    - cron: '37 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: read
+concurrency:
+  group: campaign-upstream-review
+  cancel-in-progress: false
+jobs:
+  stage:
+    if: github.repository == 'iamhemantkumawat/magnusbilling' && github.ref == 'refs/heads/source'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: codex/campaign-v2
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Compare without running upstream code
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          base=codex/campaign-v2
+          review=codex/official-mb8-review
+          git fetch --no-tags https://github.com/magnussolution/magnusbilling.git refs/heads/source
+          tip=$(git rev-parse FETCH_HEAD)
+          summary=$GITHUB_STEP_SUMMARY
+          hold() { echo "::notice::$1"; echo "$1" >> "$summary"; exit 0; }
+          echo "Official $tip vs $base at $(git rev-parse HEAD)" >> "$summary"
+          if git merge-base --is-ancestor "$tip" HEAD; then hold 'Already synchronized.'; fi
+          fork=$(git merge-base HEAD "$tip")
+          git diff --no-renames --name-only "$fork" "$tip" > "$RUNNER_TEMP/files"
+          echo '### Manual approval required before merging. No release or deployment.' >> "$summary"
+          if grep -Ei 'sql|migrat|schema|database|^protected/models/|^script/' "$RUNNER_TEMP/files" > "$RUNNER_TEMP/db"; then
+            echo '### Database review required' >> "$summary"
+            sed 's/^/    /' "$RUNNER_TEMP/db" >> "$summary"
+          fi
+          if git merge-tree --write-tree --name-only HEAD "$tip" > "$RUNNER_TEMP/merge"; then
+            echo 'Clean trial merge. Review custom behavior and run tests.' >> "$summary"
+          else
+            status=$?
+            [[ $status == 1 ]] || exit "$status"
+            echo '### Conflicts requiring manual resolution' >> "$summary"
+            sed '1d; /^$/q; s/^/    /' "$RUNNER_TEMP/merge" >> "$summary"
+          fi
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$review&state=open" --jq '.[] | [.base.ref,.draft,.html_url] | @tsv')
+          if [[ -n "$pr" ]]; then
+            read -r target draft url <<< "$pr"
+            echo "$url" >> "$summary"
+            [[ "$target" == "$base" && "$draft" == true ]] || hold 'Review locked. Leaving branch unchanged.'
+          fi
+          previous="refs/remotes/origin/$review"
+          if git show-ref --verify --quiet "$previous"; then
+            git merge-base --is-ancestor "$previous" "$tip" || hold 'History diverged or manual work present. Review branch preserved.'
+            [[ $(git rev-parse "$previous") != "$tip" ]] || {
+              [[ -n "$pr" ]] || echo "https://github.com/$GITHUB_REPOSITORY/compare/$base...$review" >> "$summary"
+              hold 'Already staged.'
+            }
+          else
+            previous=$fork
+          fi
+          git diff --quiet "$previous" "$tip" -- .github/workflows || hold 'Workflow changes require manual review before staging.'
+          gh auth setup-git
+          git push origin "$tip:refs/heads/$review"
+          echo "Review at https://github.com/$GITHUB_REPOSITORY/compare/$base...$review" >> "$summary"
