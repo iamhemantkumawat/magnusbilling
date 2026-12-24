@@ -81,7 +81,15 @@ class CampaignReport extends Model
 
     public static function insertReport($data)
     {
-        $sql = 'INSERT INTO pkg_campaign_report (id_campaign, id_phonenumber, id_user, id_trunk, unix_timestamp) VALUES ' . $data;
+        $idRun = func_num_args() > 1 ? (int) func_get_arg(1) : 0;
+        $fields = 'id_campaign, id_phonenumber, id_user, id_trunk, unix_timestamp';
+        if ($idRun > 0) {
+            $fields .= ', id_campaign_run';
+            $data = preg_replace_callback('/\([^()]*\)/', function ($tuple) use ($idRun) {
+                return rtrim($tuple[0], ')') . ', ' . $idRun . ')';
+            }, $data);
+        }
+        $sql = 'INSERT INTO pkg_campaign_report (' . $fields . ') VALUES ' . $data;
         Yii::app()->db->createCommand($sql)->execute();
     }
 }

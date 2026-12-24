@@ -41,6 +41,7 @@ class CalcAgi
     public $sessionbill               = 0;
     public $sipiax                    = 0;
     public $id_campaign               = '';
+    public $id_campaign_run           = 0;
     public $tariffObj                 = [];
     public $freetimetocall_left       = [];
     public $freecall                  = [];
@@ -977,6 +978,10 @@ class CalcAgi
                 $fields .= ', id_campaign';
                 $values .= ", $this->id_campaign";
             }
+            if ($this->id_campaign_run > 0) {
+                $fields .= ', id_campaign_run';
+                $values .= ", $this->id_campaign_run";
+            }
             if ($this->agent_bill > 0) {
                 $fields .= ', agent_bill';
                 $values .= ", $this->agent_bill";
@@ -1037,6 +1042,14 @@ class CalcAgi
                 if (isset($modelServers->id)) {
                     $fields .= ', id_server';
                     $values .= ", $modelServers->id";
+                }
+                if ($this->id_campaign > 0) {
+                    $fields .= ', id_campaign';
+                    $values .= ", $this->id_campaign";
+                }
+                if ($this->id_campaign_run > 0) {
+                    $fields .= ', id_campaign_run';
+                    $values .= ", $this->id_campaign_run";
                 }
 
                 $sql = "INSERT INTO pkg_cdr_failed ($fields) VALUES ($values) ";
