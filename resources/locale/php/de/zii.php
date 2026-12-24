@@ -1,6 +1,7 @@
 <?php
 
 return array(
+    'Pending' => 'steht aus',
     'Payment notification email' => 'E-Mail für Zahlungsbenachrichtigungen',
     'NOWPayments payment details' => 'NOWPayments-Zahlungsdetails',
     'Client name' => 'Kundenname',
@@ -22,6 +23,7 @@ return array(
     'Set the reference validity to 1–8760 hours.' => 'Wählen Sie eine Gültigkeitsdauer zwischen 1 und 8760 Stunden.',
     'Enable or disable test mode.' => 'Aktivieren oder deaktivieren Sie den Testmodus.',
     'The ProxyPay fee must be between 0% and 99.99%.' => 'Die ProxyPay-Gebühr muss zwischen 0 % und 99,99 % liegen.',
+    'ProxyPay rejected the API key. Ask the administrator to check the key for the selected environment.' => 'ProxyPay hat den API-Schlüssel abgelehnt. Bitten Sie den Administrator, den Schlüssel für die ausgewählte Umgebung zu prüfen.',
     'Multicaixa entity' => 'Multicaixa-Entität',
     'Validity (hours)' => 'Gültigkeit (Stunden)',
     'Test mode' => 'Testmodus',
@@ -43,6 +45,7 @@ return array(
     'Operation was successful.' => 'Die Operation war erfolgreich.',
     'Invalid request parameters. Check the submitted values.' => 'Ungültige Anfrageparameter. Prüfen Sie die übermittelten Werte.',
     'Access denied for module "{module}".' => 'Zugriff auf das Modul "{module}" verweigert.',
+    'Could not reset statistics for all selected queues.' => 'Die Statistiken konnten nicht für alle ausgewählten Warteschlangen zurückgesetzt werden.',
     'Invalid or unauthorized record.' => 'Ungültiger Datensatz oder fehlende Zugriffsberechtigung.',
     'Invalid sorting parameters.' => 'Ungültige Sortierparameter.',
     'Invalid call filter. Check its field and value.' => 'Ungültiger Anruffilter. Prüfen Sie Feld und Wert.',
@@ -107,4 +110,5 @@ return array(
     'Unable to validate registration. Try again.' => 'Die Registrierung konnte nicht validiert werden. Versuchen Sie es erneut.',
     'Check the registration fields before enabling Register.' => 'Überprüfen Sie die Registrierungsfelder, bevor Sie Trunk registrieren aktivieren.',
     'Register trunk' => 'Trunk registrieren',
+    'Could not get the XNO price. Please try again in a few minutes.' => 'Der XNO-Kurs konnte nicht abgerufen werden. Bitte versuchen Sie es in einigen Minuten erneut.',
 );

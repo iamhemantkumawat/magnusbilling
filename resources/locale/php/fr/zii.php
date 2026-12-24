@@ -43,6 +43,7 @@ return array(
     'Set the reference validity to 1–8760 hours.' => 'Définissez la validité de la référence entre 1 et 8760 heures.',
     'Enable or disable test mode.' => 'Activez ou désactivez le mode test.',
     'The ProxyPay fee must be between 0% and 99.99%.' => 'Les frais ProxyPay doivent être compris entre 0 % et 99,99 %.',
+    'ProxyPay rejected the API key. Ask the administrator to check the key for the selected environment.' => 'ProxyPay a refusé la clé API. Demandez à l’administrateur de vérifier la clé de l’environnement sélectionné.',
     'Multicaixa entity' => 'Entité Multicaixa',
     'Validity (hours)' => 'Validité (heures)',
     'Test mode' => 'Mode test',
@@ -59,6 +60,7 @@ return array(
     'Endpoint Details' => 'Détails du point de terminaison',
     'Invalid request parameters. Check the submitted values.' => 'Paramètres de requête non valides. Vérifiez les valeurs envoyées.',
     'Access denied for module "{module}".' => 'Accès refusé au module "{module}".',
+    'Could not reset statistics for all selected queues.' => 'Impossible de réinitialiser les statistiques de toutes les files d’attente sélectionnées.',
     'Invalid or unauthorized record.' => 'Enregistrement non valide ou non autorisé.',
     'Invalid sorting parameters.' => 'Paramètres de tri non valides.',
     'Invalid call filter. Check its field and value.' => 'Filtre d’appels non valide. Vérifiez le champ et la valeur.',
@@ -904,6 +906,7 @@ return array(
         'The originating user ended the call before it was answered.' => 'L’utilisateur à l’origine de l’appel a raccroché avant la réponse.',
         'The failed CDR records the call result as Cancel.' => 'Le CDR en échec enregistre le résultat de l’appel comme Annulé.',
         'No trunk configuration change is indicated. Retry only if the caller did not intend to cancel the call.' => 'Aucune modification du trunk n’est indiquée. Réessayez uniquement si l’utilisateur ne souhaitait pas annuler l’appel.',
+        'Could not get the XNO price. Please try again in a few minutes.' => 'Impossible d’obtenir le prix du XNO. Veuillez réessayer dans quelques minutes.',
 ) + (require dirname(__DIR__) . '/call_diagnostic_failures.php')
         + (require dirname(__DIR__) . '/call_diagnostic_pjsip_auth.php')
         + (require dirname(__DIR__) . '/call_diagnostic_register.php');

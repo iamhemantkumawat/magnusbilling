@@ -137,8 +137,16 @@ class BuyCreditController extends Controller
                 $callback = $this->createAbsoluteUrl('proxypay/webhook', ['id_method' => $method->id], 'https');
                 $order = $payments->create($method, $user, $amount, $currency, $callback);
             } catch (Throwable $e) {
-                Yii::log('ProxyPay checkout failed for method ' . (int) $method->id, 'error');
-                throw new CHttpException(502, Yii::t('zii', 'Could not create the payment reference.'));
+                $environment = $method->proxypay_sandbox ? 'TEST' : 'PROD';
+                $reason = $e instanceof ProxypayCheckoutException
+                    ? $e->getMessage()
+                    : ($e instanceof CDbException ? 'DATABASE' : 'LOCAL');
+                $code = 'PP-' . $environment . '-' . $reason;
+                Yii::log('ProxyPay ' . $code . ' method=' . (int) $method->id . ' exception=' . get_class($e), 'error');
+                $message = $e instanceof ProxypayCheckoutException && $e->getCode() === 401
+                    ? Yii::t('zii', 'ProxyPay rejected the API key. Ask the administrator to check the key for the selected environment.')
+                    : Yii::t('zii', 'Could not create the payment reference.');
+                throw new CHttpException(502, $message . ' [' . $code . ']');
             }
             $this->redirect($this->createUrl('buyCredit/proxyStatus', ['order' => $order['order_id']]));
             return;

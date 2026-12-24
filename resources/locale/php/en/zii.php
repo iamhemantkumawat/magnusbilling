@@ -21,6 +21,7 @@ return array(
     'Set the reference validity to 1–8760 hours.' => 'Set the reference validity to 1–8760 hours.',
     'Enable or disable test mode.' => 'Enable or disable test mode.',
     'The ProxyPay fee must be between 0% and 99.99%.' => 'The ProxyPay fee must be between 0% and 99.99%.',
+    'ProxyPay rejected the API key. Ask the administrator to check the key for the selected environment.' => 'ProxyPay rejected the API key. Ask the administrator to check the key for the selected environment.',
     'Multicaixa entity' => 'Multicaixa entity',
     'Validity (hours)' => 'Validity (hours)',
     'Test mode' => 'Test mode',
@@ -42,6 +43,7 @@ return array(
     'Operation was successful.' => 'Operation was successful.',
     'Invalid request parameters. Check the submitted values.' => 'Invalid request parameters. Check the submitted values.',
     'Access denied for module "{module}".' => 'Access denied for module "{module}".',
+    'Could not reset statistics for all selected queues.' => 'Could not reset statistics for all selected queues.',
     'Invalid or unauthorized record.' => 'Invalid or unauthorized record.',
     'Invalid sorting parameters.' => 'Invalid sorting parameters.',
     'Invalid call filter. Check its field and value.' => 'Invalid call filter. Check its field and value.',
@@ -675,6 +677,7 @@ return array(
     'The originating user ended the call before it was answered.' => 'The originating user ended the call before it was answered.',
     'The failed CDR records the call result as Cancel.' => 'The failed CDR records the call result as Cancel.',
     'No trunk configuration change is indicated. Retry only if the caller did not intend to cancel the call.' => 'No trunk configuration change is indicated. Retry only if the caller did not intend to cancel the call.',
+    'Could not get the XNO price. Please try again in a few minutes.' => 'Could not get the XNO price. Please try again in a few minutes.',
 ) + (require dirname(__DIR__) . '/call_diagnostic_failures.php')
     + (require dirname(__DIR__) . '/call_diagnostic_pjsip_auth.php')
     + (require dirname(__DIR__) . '/call_diagnostic_register.php');

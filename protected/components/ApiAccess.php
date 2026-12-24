@@ -62,16 +62,11 @@ class ApiAccess
 
             }
 
-            if (isset($_POST['getFields']) || isset($_POST['getModules']) || isset($_POST['getMenu'])) {
-                $_POST['action'] = 'read';
-            } else if (isset($_POST['createUser'])) {
-                $_POST['action'] = 'save';
-            }
-
             $modelUser = $modelApi->idUser;
             if (isset($modelUser->id)) {
 
                 $this->checkPermissions($modelApi, $baseController);
+
                 try {
                     $client = PortalScope::resolve($modelApi, $baseController->getId(),
                         Yii::app()->request->getPathInfo(), $_POST);
@@ -83,25 +78,17 @@ class ApiAccess
                     $modelUser = $client;
                     unset($_POST['portal_user_id']);
                     $_REQUEST = $_POST;
-                    Yii::app()->session->clear();
-                    // Keep the delegated identity in memory for this request only.
-                    if (session_status() === PHP_SESSION_ACTIVE) {
-                        session_write_close();
-                    }
                     $baseController->restrictPortalReads((int)$client->id);
                 }
 
-
                 if (isset($_POST['createUser'])) {
-                    $this->createUser($baseController);
+                    $this->createUser($baseController, $modelUser);
                     exit;
                 }
-                if ($_POST['action'] == 'save') {
 
-                    if ((isset($_POST['id']) && is_array($_POST['id'])) || ($_POST['action'] == 'save' && isset($_POST['filter']) && strlen($_POST['filter']) > 0)) {
-                        exit('You only can edit one data per time');
-                    }
-                }
+                // Keep the API identity request-local, including on early exits.
+                Yii::app()->session->close();
+                Yii::app()->session->clear();
 
                 $_GET['page']  = isset($_POST['page']) ? $_POST['page'] : 1;
                 $_GET['start'] = isset($_POST['start']) ? $_POST['start'] : 0;
@@ -126,6 +113,9 @@ class ApiAccess
                 Yii::app()->session['language']      = $modelUser->language;
                 Yii::app()->session['currency']      = $config['global']['base_currency'];
 
+                Yii::app()->session['adminLimitUsers'] = $idUserType == 1 && GroupUserGroup::model()->exists(
+                    'id_group_user = :group', [':group' => $modelUser->id_group]
+                );
                 $modelGroupModule             = GroupModule::model()->getGroupModule(Yii::app()->session['id_group'], Yii::app()->session['isClient'], Yii::app()->session['id_user']);
                 Yii::app()->session['action'] = $baseController->getActions($modelGroupModule);
 
@@ -212,12 +202,12 @@ class ApiAccess
     ];
 
     private const STANDARD_RIGHTS = [
-        'read' => 'r', 'destroy' => 'd', 'buy' => 'r', 'liberar' => 'u',
+        'read' => 'r', 'destroy' => 'd', 'buy' => 'u', 'liberar' => 'u',
         'getnewusername' => 'r', 'getnewpassword' => 'r', 'getnewpincallingcard' => 'r',
-        'resendactivationemail' => 'r', 'spycall' => 'd',
+        'resendactivationemail' => 'u', 'spycall' => 'd',
     ];
 
-    public static function allowsAction($controller, $route, array $post, $grants)
+    public static function allowsAction($controller, $route, array $post, $grants, $root = 'rows')
     {
         if (!is_string($post['action'] ?? null) || !is_string($grants)) {
             return false;
@@ -236,14 +226,7 @@ class ApiAccess
             return false;
         }
         if ($action === 'save') {
-            $id = $post['id'] ?? 0;
-            if ($id === '') {
-                $id = 0;
-            }
-            if ((!is_string($id) && !is_int($id)) || !preg_match('/^[0-9]+$/D', (string)$id)) {
-                return false;
-            }
-            $rights = (int)$id === 0 ? 'c' : 'u';
+            $rights = self::savePermission($post, $root);
         } else {
             $rights = $custom[$action] ?? self::STANDARD_RIGHTS[$action] ?? null;
         }
@@ -265,20 +248,122 @@ class ApiAccess
         return true;
     }
 
-    private function checkPermissions($modelApi, $baseController)
+    private function checkPermissions($modelApi, $controller)
     {
-        if (!self::allowsAction($baseController->getId(), Yii::app()->request->getPathInfo(), $_POST, $modelApi->action)) {
-            http_response_code(403);
+        // Shortcuts terminate in checkAuthentication and never dispatch a Yii action.
+        if (isset($_POST['createUser'])) {
+            $required = 'c';
+        } elseif (isset($_POST['getFields']) || isset($_POST['getModules'])
+            || (isset($_POST['getMenu']) && isset($_POST['username']))) {
+            $required = 'r';
+        } else {
+            $action = $_POST['action'] ?? null;
+            if (! is_string($action) || $action === '' || isset($_POST['getMenu'])
+                || strcasecmp($action, (string) $controller->actionName) !== 0) {
+                exit('invalid API action');
+            }
+
+            if (!self::allowsAction($controller->getId(), Yii::app()->request->getPathInfo(),
+                $_POST, $modelApi->action, $controller->nameRoot)) {
+                http_response_code(403);
+                exit('invalid API action');
+            }
+            return;
+        }
+
+        if ($required === null || strpos((string) $modelApi->action, $required) === false) {
             exit('invalid API action');
         }
     }
 
-    private function createUser($baseController)
+    private static function savePermission(array $post, $root)
     {
+        // Use the same payload as BaseController::actionSave, including JSON rows.
+        $values = $post;
+        if (array_key_exists($root, $post)) {
+            $rows = $post[$root];
+            if (! is_string($rows) || isset($post['id'])) {
+                return null;
+            }
+            $values = json_decode($rows, true);
+            if (! is_array($values) || ! $values || array_key_exists(0, $values)) {
+                return null;
+            }
+        }
 
-        $values = $_POST;
+        $id = array_key_exists('id', $values) ? $values['id'] : 0;
+        if ((! is_string($id) && ! is_int($id)) || ! preg_match('/\A(?:0|[1-9][0-9]*)\z/', (string) $id)) {
+            return null;
+        }
+        if (isset($post['filter']) && $post['filter'] !== '') {
+            return null;
+        }
+        return (string) $id === '0' ? 'c' : 'u';
+    }
 
-        if ($baseController->config['global']['api_allow_same_ip'] == 0) {
+    private function createUser($baseController, $owner)
+    {
+        // This shortcut runs before the API session is populated.
+        $type = (int) ($owner->idGroup->id_user_type ?? 0);
+        if ((int) $owner->active !== 1 || ! in_array($type, [1, 2], true)) {
+            return $baseController->sendError('Access denied.', [], 403);
+        }
+        $modules = GroupModule::model()->getGroupModule($owner->id_group, false, $owner->id);
+        $actions = $baseController->getActions($modules);
+        if (strpos($actions['user'] ?? '', 'c') === false) {
+            return $baseController->sendError('Access denied.', [], 403);
+        }
+
+        $allowed = [
+            'username', 'password', 'callingcard_pin', 'firstname', 'lastname',
+            'email', 'email2', 'phone', 'mobile', 'address', 'neighborhood',
+            'city', 'state', 'country', 'zipcode', 'language', 'doc', 'vat',
+            'company_name', 'commercial_name', 'company_website', 'description',
+        ];
+        $values = array_intersect_key($_POST, array_flip($allowed));
+        foreach ($values as $value) {
+            if (! is_scalar($value)) {
+                return $baseController->sendError('Invalid request parameters. Check the submitted values.', [], 400);
+            }
+        }
+
+        $isAgent = $type === 2;
+        $values['id_user'] = $isAgent ? (int) $owner->id : 1;
+        $condition = 't.id_user_type = 3';
+        $params = [];
+        if ($isAgent) {
+            $condition .= ' AND t.id = :group';
+            $params[':group'] = (int) $owner->id_group_agent;
+        } elseif (GroupUserGroup::model()->exists('id_group_user = :admin', [':admin' => $owner->id_group])) {
+            $condition .= ' AND t.id IN (SELECT id_group FROM pkg_group_user_group WHERE id_group_user = :admin)';
+            $params[':admin'] = $owner->id_group;
+        }
+        $group = GroupUser::model()->find($condition, $params);
+        if (! isset($group->id)) {
+            return $baseController->sendError('Access denied.', [], 403);
+        }
+        $values['id_group'] = $group->id;
+
+        $condition = 'id_user = :owner';
+        $params = [':owner' => $values['id_user']];
+        if (isset($_POST['id_plan'])) {
+            if (! is_scalar($_POST['id_plan']) || ! preg_match('/\A[1-9][0-9]*\z/', (string) $_POST['id_plan'])) {
+                return $baseController->sendError('Invalid request parameters. Check the submitted values.', [], 400);
+            }
+            $condition .= ' AND id = :plan';
+            $params[':plan'] = $_POST['id_plan'];
+        } else {
+            $condition .= ' AND signup = 1';
+        }
+        $plan = Plan::model()->find($condition, $params);
+        if (! isset($plan->id)) {
+            return $baseController->sendError('Invalid request parameters. Check the submitted values.', [], 400);
+        }
+        $values['id_plan'] = $plan->id;
+        // Agent-controlled plans must not bypass the refill limits.
+        $values['credit'] = ! $isAgent && ! isset($_POST['id_plan']) ? ($plan->ini_credit ?? 0) : 0;
+
+        if ($baseController->config['global']['api_allow_same_ip'] == 0 && isset($values['email'])) {
             $modelUser = User::model()->find('email = :key', [':key' => $values['email']]);
 
             if (isset($modelUser->id)) {
@@ -308,44 +393,6 @@ class ApiAccess
         $values['username']        = isset($values['username']) ? $values['username'] : Util::getNewUsername();
         $values['password']        = isset($values['password']) ? $values['password'] : trim(Util::generatePassword(10, true, true, true, false));
         $values['callingcard_pin'] = isset($values['callingcard_pin']) ? $values['callingcard_pin'] : Util::getNewLock_pin();
-        $values['id_user']         = isset($values['id_user']) ? $values['id_user'] : 1;
-
-        if (isset($values['id_plan'])) {
-            $values['id_plan'] = $values['id_plan'];
-        } else {
-            $modelPlan = Plan::model()->find('signup = 1');
-            if (isset($modelPlan->id)) {
-                $values['id_plan'] = $modelPlan->id;
-            } else {
-                if (isset($modelUser->id)) {
-                    echo json_encode([
-                        'success' => false,
-                        'errors'  => 'No plan active',
-                    ]);
-                    exit;
-                }
-            }
-        }
-
-        if ( ! isset($values['credit'])) {
-            $values['credit'] = isset($modelPlan->ini_credit) ? $modelPlan->ini_credit : 0;
-        }
-
-        if (isset($values['id_group'])) {
-            $values['id_group'] = $values['id_group'];
-        } else {
-            $modelGroupUser = GroupUser::model()->findAllByAttributes(["id_user_type" => 3]);
-            if (isset($modelGroupUser[0]->id)) {
-                $values['id_group'] = $modelGroupUser[0]->id;
-            } else {
-                echo json_encode([
-                    'success' => false,
-                    'errors'  => 'No plan group for user',
-                ]);
-                exit;
-            }
-        }
-
         $modelUser             = new User();
         $modelUser->attributes = $values;
         $success               = $modelUser->save();
@@ -368,24 +415,12 @@ class ApiAccess
 
             AsteriskAccess::instance()->generateSipPeers();
 
-            $attributes = false;
+            $attributes = [];
             foreach ($modelUser as $key => $item) {
-
-                if ( ! strlen($item)) {
-                    continue;
-                }
-                $attributes[$key] = $item;
-
-                if (isset(Yii::app()->session['isClient']) && Yii::app()->session['isClient']) {
-                    foreach ($baseController->fieldsInvisibleClient as $field) {
-                        unset($attributes[$key][$field]);
-                    }
-                }
-
-                if (isset(Yii::app()->session['isAgent']) && Yii::app()->session['isAgent']) {
-                    foreach ($baseController->fieldsInvisibleAgent as $field) {
-                        unset($attributes[$key][$field]);
-                    }
+                if ($item !== null && $item !== '' && (! $isAgent || ! in_array($key, [
+                    'id_group', 'enableexpire', 'expirationdate', 'loginkey',
+                ], true))) {
+                    $attributes[$key] = $item;
                 }
             }
 

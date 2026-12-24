@@ -1,5 +1,10 @@
 <?php
 
+// Only expose codes assembled locally. Provider response bodies may contain private data.
+class ProxypayCheckoutException extends RuntimeException
+{
+}
+
 /** Fixed-amount Multicaixa references. All stored timestamps are UTC. */
 class ProxypayPayment
 {
@@ -53,6 +58,26 @@ class ProxypayPayment
         ];
     }
 
+    protected function checkResponse($verb, $expected, $status, $errno, $body)
+    {
+        if ($errno || $body === false) {
+            throw new ProxypayCheckoutException($verb . '-CURL-' . (int) $errno);
+        }
+        if ($status === $expected) {
+            return $body;
+        }
+
+        $code = $verb . '-HTTP-' . (int) $status;
+        if ($status === 400) {
+            $errors = json_decode($body, true);
+            $field = $errors[0]['param'] ?? $errors['errors'][0]['param'] ?? $errors['param'] ?? null;
+            if (in_array($field, ['id', 'amount', 'end_datetime', 'custom_fields', 'callback_url'], true)) {
+                $code .= '-' . strtoupper($field);
+            }
+        }
+        throw new ProxypayCheckoutException($code, $status);
+    }
+
     protected function request($method, $verb, $path, $expected, $payload = null)
     {
         $host = $method->proxypay_sandbox ? 'https://api.sandbox.proxypay.co.ao' : 'https://api.proxypay.co.ao';
@@ -69,12 +94,9 @@ class ProxypayPayment
         ]);
         $body = curl_exec($curl);
         $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $errno = curl_errno($curl);
         curl_close($curl);
-        if ($body === false || $status !== $expected) {
-            Yii::log("ProxyPay $verb HTTP $status method=" . (int) $method->id, 'error');
-            throw new RuntimeException('ProxyPay request failed');
-        }
-        return $body;
+        return $this->checkResponse($verb, $expected, $status, $errno, $body);
     }
 
     public function create($method, $user, $amount, $currency, $callback)
@@ -84,7 +106,9 @@ class ProxypayPayment
         $id = json_decode($this->request($method, 'POST', '/reference_ids', 200), true);
         // The v2 example returns a bare integer, the response schema also lists id.
         $id = is_array($id) ? ($id['id'] ?? null) : $id;
-        $this->check(is_int($id) && $id > 0 && $id <= 999999999, 502);
+        if (!is_int($id) || $id <= 0 || $id > 999999999) {
+            throw new ProxypayCheckoutException('POST-INVALID-ID');
+        }
         $expires = time() + 3600 * (int) $method->proxypay_hours;
         $order += [
             'order_id' => bin2hex(random_bytes(16)), 'reference_id' => $id,

@@ -22,6 +22,7 @@
  * Edit /resources/locale/ru.js
  */
 return array(
+    'Pending' => 'В ожидании',
     'Payment notification email' => 'Электронная почта для уведомлений о платеже',
     'NOWPayments payment details' => 'Детали платежа NOWPayments',
     'Client name' => 'Имя клиента',
@@ -43,6 +44,7 @@ return array(
     'Set the reference validity to 1–8760 hours.' => 'Укажите срок действия номера платежа от 1 до 8760 часов.',
     'Enable or disable test mode.' => 'Включите или отключите тестовый режим.',
     'The ProxyPay fee must be between 0% and 99.99%.' => 'Комиссия ProxyPay должна составлять от 0% до 99,99%.',
+    'ProxyPay rejected the API key. Ask the administrator to check the key for the selected environment.' => 'ProxyPay отклонил ключ API. Попросите администратора проверить ключ для выбранной среды.',
     'Multicaixa entity' => 'Код организации Multicaixa',
     'Validity (hours)' => 'Срок действия (часы)',
     'Test mode' => 'Тестовый режим',
@@ -61,6 +63,7 @@ return array(
     'Operation was successful.' => 'Операция была успешной.',
     'Invalid request parameters. Check the submitted values.' => 'Недопустимые параметры запроса. Проверьте отправленные значения.',
     'Access denied for module "{module}".' => 'Доступ к модулю "{module}" запрещён.',
+    'Could not reset statistics for all selected queues.' => 'Не удалось сбросить статистику всех выбранных очередей.',
     'Invalid or unauthorized record.' => 'Недопустимая запись или нет прав доступа.',
     'Invalid sorting parameters.' => 'Недопустимые параметры сортировки.',
     'Invalid call filter. Check its field and value.' => 'Недопустимый фильтр звонков. Проверьте поле и значение.',
@@ -475,6 +478,7 @@ return array(
         'The originating user ended the call before it was answered.' => 'Инициировавший вызов пользователь завершил его до ответа.',
         'The failed CDR records the call result as Cancel.' => 'CDR неудачного вызова содержит результат «Отменён».',
         'No trunk configuration change is indicated. Retry only if the caller did not intend to cancel the call.' => 'Изменение настроек транка не требуется. Повторите вызов, только если пользователь не намеревался его отменять.',
+        'Could not get the XNO price. Please try again in a few minutes.' => 'Не удалось получить курс XNO. Попробуйте ещё раз через несколько минут.',
 ) + (require dirname(__DIR__) . '/call_diagnostic_failures.php')
         + (require dirname(__DIR__) . '/call_diagnostic_pjsip_auth.php')
         + (require dirname(__DIR__) . '/call_diagnostic_register.php');

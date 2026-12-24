@@ -43,6 +43,7 @@ return array(
     'Set the reference validity to 1–8760 hours.' => 'Defina a validade da referência entre 1 e 8760 horas.',
     'Enable or disable test mode.' => 'Ative ou desative o modo de teste.',
     'The ProxyPay fee must be between 0% and 99.99%.' => 'A taxa da ProxyPay deve estar entre 0% e 99,99%.',
+    'ProxyPay rejected the API key. Ask the administrator to check the key for the selected environment.' => 'A ProxyPay recusou a chave da API. Peça ao administrador que confira a chave do ambiente selecionado.',
     'Multicaixa entity' => 'Entidade Multicaixa',
     'Validity (hours)' => 'Validade (horas)',
     'Test mode' => 'Modo de teste',
@@ -58,6 +59,7 @@ return array(
     'Endpoint Details' => 'Detalhes do endpoint',
     'Invalid request parameters. Check the submitted values.' => 'Parâmetros da solicitação inválidos. Verifique os valores enviados.',
     'Access denied for module "{module}".' => 'Acesso negado ao módulo "{module}".',
+    'Could not reset statistics for all selected queues.' => 'Não foi possível zerar as estatísticas de todas as filas selecionadas.',
     'Invalid or unauthorized record.' => 'Registro inválido ou sem permissão de acesso.',
     'Invalid sorting parameters.' => 'Parâmetros de ordenação inválidos.',
     'Invalid call filter. Check its field and value.' => 'Filtro de chamadas inválido. Verifique o campo e o valor.',
@@ -1578,6 +1580,7 @@ return array(
     'The originating user ended the call before it was answered.' => 'O usuário que originou a chamada desligou antes de ela ser atendida.',
     'The failed CDR records the call result as Cancel.' => 'O CDR de falha registra o resultado da chamada como Cancelada.',
     'No trunk configuration change is indicated. Retry only if the caller did not intend to cancel the call.' => 'Nenhuma alteração no tronco é indicada. Tente novamente somente se o usuário não pretendia cancelar a chamada.',
+    'Could not get the XNO price. Please try again in a few minutes.' => 'Não foi possível obter o preço do XNO. Tente novamente em alguns minutos.',
 ) + (require dirname(__DIR__) . '/call_diagnostic_register_pt_BR.php')
     + (require dirname(__DIR__) . '/call_diagnostic_failures.php')
     + (require dirname(__DIR__) . '/call_diagnostic_pjsip_auth.php')
