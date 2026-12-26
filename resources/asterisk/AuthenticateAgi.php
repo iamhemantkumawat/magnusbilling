@@ -204,19 +204,30 @@ class AuthenticateAgi
 
             if (isset($modelServers->id)) {
                 if ($agi->get_variable("P-Accountcode", true) == '<null>') {
+                    $clientIp = $agi->get_variable("X-AUTH-IP", true);
+                    if (filter_var($clientIp, FILTER_VALIDATE_IP) === false) {
+                        return $authentication;
+                    }
 
-                    $sql = "SELECT * FROM pkg_sip WHERE host = '" . $agi->get_variable("X-AUTH-IP", true) . "'  LIMIT 1";
+                    $sql = "SELECT * FROM pkg_sip WHERE host = ? LIMIT 1";
                     $agi->verbose($sql, 25);
-                    $modelSip = $agi->query($sql)->fetch(PDO::FETCH_OBJ);
+                    $statement = $agi->prepare($sql);
+                    $statement->execute([$clientIp]);
+                    $modelSip = $statement->fetch(PDO::FETCH_OBJ);
 
                     if (isset($modelSip->id)) {
-                        $sql = "SELECT *, u.id id, u.id_user id_user FROM pkg_user u INNER JOIN pkg_plan p ON u.id_plan = p.id WHERE id = '$modelSip->id_user' LIMIT 1";
+                        $sql = "SELECT *, u.id id, u.id_user id_user FROM pkg_user u INNER JOIN pkg_plan p ON u.id_plan = p.id WHERE u.id = ? LIMIT 1";
                         $agi->verbose($sql, 25);
-                        $modelUser = $agi->query($sql)->fetch(PDO::FETCH_OBJ);
+                        $statement = $agi->prepare($sql);
+                        $statement->execute([$modelSip->id_user]);
+                        $modelUser = $statement->fetch(PDO::FETCH_OBJ);
+                        if (! isset($modelUser->id)) {
+                            return $authentication;
+                        }
 
                         AuthenticateAgi::setMagnusAttrubutes($MAGNUS, $agi, $modelUser, $modelSip, 'sipproxy');
                         $authentication = true;
-                        $agi->verbose("AUTHENTICATION BY X-AUTH-IP header (" . $agi->get_variable("X-AUTH-IP", true) . "), accountcode" . $MAGNUS->accountcode);
+                        $agi->verbose("AUTHENTICATION BY X-AUTH-IP header (" . $clientIp . "), accountcode" . $MAGNUS->accountcode);
                     }
                 } else {
                     $MAGNUS->setAccountcode($agi, $agi->get_variable("P-Accountcode", true));
